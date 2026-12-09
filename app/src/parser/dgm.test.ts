@@ -614,6 +614,11 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
     expect(parse('NAMES = y1-y10001;', 'f BY y1;').variables).toHaveLength(10001);
   });
 
+  it('keeps a NAMES range with 20-digit suffixes as written (Number() rounding made the loop endless)', () => {
+    const range = 'y10000000000000000000-y10000000000000000005';
+    expect(parse(`NAMES = ${range} x;`, 'f BY x;').variables).toEqual([range, 'x']);
+  });
+
   it('drops a name longer than 100 characters from NAMES and from a term list (unbounded identifiers)', () => {
     const ok = 'a'.repeat(100);
     const long = 'b'.repeat(101);

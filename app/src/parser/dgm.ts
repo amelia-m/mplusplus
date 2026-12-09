@@ -725,9 +725,12 @@ function generateNames(first: string, last: string): string[] | null {
   if (a && b) {
     const from = Number(a[2]);
     const to = Number(b[2]);
+    // A suffix past 2^53 is rounded by Number(), and `n++` then leaves it
+    // unchanged, so such a range is not generated.
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to)) return null;
     if (a[1].toLowerCase() !== b[1].toLowerCase() || from > to || to - from > MAX_RANGE_SPAN) return null;
     const out: string[] = [];
-    for (let n = from; n <= to; n++) out.push(a[1] + String(n).padStart(a[2].length, '0'));
+    for (let i = 0; i <= to - from; i++) out.push(a[1] + String(from + i).padStart(a[2].length, '0'));
     return out;
   }
   // Lettered: same stem, a single final letter that runs forwards.
