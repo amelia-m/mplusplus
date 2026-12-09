@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
 import { buildGraph } from '../model/graph.js';
 import { placeSem } from './sem.js';
+import { corpusFiles } from '../../test/corpus.js';
 import {
   curveSidesFollowingResiduals,
   groupPivot,
@@ -81,6 +82,18 @@ describe('transformGroup', () => {
     expect(r.curveSides).toEqual({ 'WITH:a->b': 'left' });
   });
 
+  it('turns variables named constructor and __proto__ like any other, and invents no residual side or box (they read Object.prototype)', () => {
+    const positions = Object.fromEntries([
+      ['constructor', box(0, 0)],
+      ['__proto__', box(40, 0)],
+    ]);
+    const r = transformGroup({ ids: ['constructor', '__proto__', 'toString'], positions, residualSides: {}, curves: [] }, 'flip-h');
+    expect(Object.keys(r.positions).sort()).toEqual(['__proto__', 'constructor']);
+    expect(r.positions.constructor).toEqual(box(40, 0));
+    expect(Object.getPrototypeOf(r.positions)).toBe(Object.prototype);
+    expect(r.residualSides).toEqual({});
+  });
+
   it('leaves positions unchanged when the group is empty or unknown', () => {
     expect(transformGroup({ ...input, ids: ['missing'] }, 'flip-h')).toEqual({
       positions: {},
@@ -125,7 +138,7 @@ describe('turning keeps groups apart and in place', () => {
       }
     return n;
   };
-  for (const file of readdirSync(DGM).filter((f) => f.endsWith('.dgm'))) {
+  for (const file of corpusFiles(DGM)) {
     it(`adds no overlapping boxes when the whole diagram is turned either way (${file})`, () => {
       const graph = buildGraph(parseDgm(readFileSync(join(DGM, file), 'utf8')));
       const placed = placeSem(graph, 120, 56);

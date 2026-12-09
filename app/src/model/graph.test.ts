@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
 import { buildGraph, hasConfidenceLimits, matchEdgeForRow } from './graph.js';
+import { corpusFiles, DGM_DIR } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
+const fixtures = corpusFiles();
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -180,6 +180,16 @@ describe('buildGraph - syn_path.dgm (no latents: every path lost its estimate)',
     expect(m1.residual?.unstd ?? null).toBeNull();
     expect(m1.residual?.stdyx?.value).toBeCloseTo(0.691, 3);
   });
+
+  it('keeps the value of a residual row whose SE alone is 999.000, with no SE (the SE was kept as 999)', () => {
+    const text = readFileSync(join(DGM_DIR, 'syn_path.dgm'), 'utf8').replace(
+      /^4 1 m1 0\.593 0\.042$/m,
+      '4 1 m1 0.593 999.000',
+    );
+    const m1 = buildGraph(parseDgm(text)).nodes.find((n) => n.id === 'm1')!;
+    expect(m1.residual?.unstd?.value).toBeCloseTo(0.593, 3);
+    expect(m1.residual?.unstd?.se).toBeNaN();
+  });
 });
 
 describe('buildGraph - syn_range.dgm (list ranges became one node named y1-y3)', () => {
@@ -274,6 +284,19 @@ describe('buildGraph - symmetric edges are deduplicated (X3)', () => {
   it('synthesizes one COVAR edge for code-2 rows given in both orders', () => {
     const g = synthGraph('f BY y1 y2 y3;', ['2 1 y1 y3 0.100 0.020', '2 1 y3 y1 0.100 0.020']);
     expect(g.edges.filter((e) => e.kind === 'COVAR')).toHaveLength(1);
+  });
+});
+
+describe('buildGraph - rows naming unknown variables', () => {
+  it('synthesizes no edge or node from rows naming a variable the graph does not have (a row added a box)', () => {
+    const before = synthGraph('f BY y1 y2 y3;');
+    const g = synthGraph('f BY y1 y2 y3;', [
+      '1 1 zz y1 0.500 0.100',
+      '2 1 y1 qq 0.100 0.020',
+      '91 1 zz qq b',
+    ]);
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(['f', 'y1', 'y2', 'y3']);
+    expect(g.edges).toEqual(before.edges);
   });
 });
 
