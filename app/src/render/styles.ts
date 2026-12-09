@@ -222,7 +222,7 @@ export function effectiveNodeStyle(
  * and carriage return, lone surrogates, U+FFFE and U+FFFF. An SVG holding
  * one is not well-formed and will not open.
  */
-const XML_ILLEGAL = /[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu;
+const XML_ILLEGAL = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
 /** `text` without the characters XML 1.0 does not allow. */
 export function stripXmlIllegal(text: string): string {
