@@ -373,11 +373,23 @@ function makePanel(title: string): HTMLDivElement {
   return div;
 }
 
-function row(label: string, control: HTMLElement): HTMLDivElement {
+/** Ids handed to inspector controls, so their row's label can name them. */
+let controlCount = 0;
+
+/**
+ * A labeled row. The label names `control` (or `labelled`, for a control
+ * wrapped in a container) through `htmlFor`, so a screen reader announces
+ * it; a row showing plain text has no control to name.
+ */
+function row(label: string, control: HTMLElement, labelled: HTMLElement = control): HTMLDivElement {
   const r = document.createElement('div');
   r.className = 'inspector-row';
   const lbl = document.createElement('label');
   lbl.textContent = label;
+  if (labelled instanceof HTMLInputElement || labelled instanceof HTMLSelectElement) {
+    if (!labelled.id) labelled.id = `inspector-control-${++controlCount}`;
+    lbl.htmlFor = labelled.id;
+  }
   r.append(lbl, control);
   return r;
 }
@@ -437,6 +449,10 @@ function sliderNumberRow(
   slider.type = 'range';
   const num = document.createElement('input');
   num.type = 'number';
+  // The row's label names the number box; each input also carries its own
+  // name, so the two are told apart.
+  slider.setAttribute('aria-label', `${label} slider`);
+  num.setAttribute('aria-label', label);
   for (const el of [slider, num]) {
     el.min = String(spec.min);
     el.max = String(spec.max);
@@ -466,7 +482,7 @@ function sliderNumberRow(
   });
 
   wrap.append(slider, num);
-  return { el: row(label, wrap), set: show };
+  return { el: row(label, wrap, num), set: show };
 }
 
 function decimalsRow(onChange: (v: number | null) => void): Row<number | null> {

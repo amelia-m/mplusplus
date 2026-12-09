@@ -129,8 +129,8 @@ app.innerHTML = `
       <ul id="demo-list"></ul>
     </details>
   </div>
-  <div id="toast"></div>
-  <div id="notice" class="notice" hidden>
+  <div id="toast" role="status"></div>
+  <div id="notice" class="notice" role="status" hidden>
     <span id="notice-text"></span>
     <button type="button" id="notice-open" class="btn" hidden>Open</button>
     <button type="button" id="notice-discard" class="btn">Discard</button>
@@ -635,6 +635,8 @@ async function openDiagram(
 
 let toastTimer: number | undefined;
 function toast(msg: string, error = false): void {
+  // An error interrupts a screen reader; any other message waits its turn.
+  toastHost.setAttribute('role', error ? 'alert' : 'status');
   toastHost.textContent = msg;
   toastHost.className = error ? 'toast error' : 'toast';
   toastHost.style.display = 'block';
