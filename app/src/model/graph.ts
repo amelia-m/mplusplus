@@ -324,6 +324,8 @@ function attachResiduals(rows: EstimateRow[], nodes: Map<string, GraphNode>): vo
     const node = nodes.get(lower(row.from));
     if (!node) continue;
     node.residual ??= { unstd: null, stdyx: null };
-    node.residual[unstd ? 'unstd' : 'stdyx'] = { value: row.value, se: row.se };
+    // As for edges, a 999.000 SE means Mplus printed no SE.
+    const se = row.se === NOT_ESTIMATED ? Number.NaN : row.se;
+    node.residual[unstd ? 'unstd' : 'stdyx'] = { value: row.value, se };
   }
 }
