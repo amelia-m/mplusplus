@@ -627,6 +627,28 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
     ]);
   });
 
+  it('pairs PWITH lists in order into WITH statements (PWITH was dropped)', () => {
+    const variable = 'NAMES = y1-y6;';
+    const pairs = (model: string) =>
+      statements(variable, model).map((s) => [s.op, s.lhs, s.rhs[0].name, s.rhs[0].constraint]);
+    expect(pairs('y1-y3 PWITH y4-y6;')).toEqual([
+      ['WITH', 'y1', 'y4', null],
+      ['WITH', 'y2', 'y5', null],
+      ['WITH', 'y3', 'y6', null],
+    ]);
+    expect(pairs('y1 y2 PWITH y4 y5 (c1-c2);')).toEqual([
+      ['WITH', 'y1', 'y4', 'c1'],
+      ['WITH', 'y2', 'y5', 'c2'],
+    ]);
+    // Lists of different lengths cannot be paired.
+    expect(pairs('y1 y2 PWITH y4;')).toEqual([]);
+  });
+
+  it('drops random slope and XWITH statements (`s | y ON x` made a node named `|`)', () => {
+    const stmts = statements('NAMES = y1 y2 y3;', 'f BY y1 y2;\ns | y3 ON y1;\nint | f XWITH y3;\ng XWITH f;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2']);
+  });
+
   it('expands USEVARIABLES ranges by NAMES position', () => {
     const dgm = parse('NAMES = y1 y2 y3 x1 e1;\nUSEVARIABLES = y2-x1;', 'f BY y2;');
     expect(dgm.useVar).toEqual(['y2', 'y3', 'x1']);

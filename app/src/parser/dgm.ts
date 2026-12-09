@@ -280,11 +280,17 @@ function commandBody(text: string, headerRe: RegExp): string | null {
   return next ? rest.slice(0, next.index) : rest;
 }
 
+/**
+ * An operator a MODEL statement is split at. PWITH pairs its two lists and
+ * becomes WITH statements in `parseModelBlock`.
+ */
+type SplitOp = ModelOp | 'PWITH';
+
 /** A MODEL statement split at its operator, before list ranges are expanded. */
 interface SplitStmt {
   raw: string;
-  /** `null` for a statement without BY / ON / WITH (a variance pin such as `f@1`). */
-  op: ModelOp | null;
+  /** `null` for a statement without BY / ON / PWITH / WITH (a variance pin such as `f@1`). */
+  op: SplitOp | null;
   lhs: ModelTerm[];
   rhs: ModelTerm[];
 }
@@ -330,6 +336,15 @@ function parseModelBlock(text: string, observedOrder: string[]): ModelStmt[] {
     // A range may stand on either side of ON and WITH but only on the right
     // of BY (ch. 17 p. 731): the left of BY is the one latent it defines.
     const rhs = assignLabelLists(expandTerms(s.rhs, resolve));
+    if (s.op === 'PWITH') {
+      // `a b PWITH c d` pairs the lists in order: `a WITH c`, `b WITH d`.
+      // Lists of different lengths cannot be paired, so the statement is
+      // dropped (provisional, review of 2026-12-08).
+      const lhs = expandTerms(s.lhs, resolve);
+      if (lhs.length !== rhs.length) continue;
+      lhs.forEach((l, k) => out.push({ raw: s.raw, op: 'WITH', lhs: l.name, rhs: [rhs[k]] }));
+      continue;
+    }
     if (s.op === 'BY') {
       out.push({ raw: s.raw, op: s.op, lhs: s.lhs[0]?.name ?? '', rhs });
     } else {
@@ -371,7 +386,7 @@ function spreadLabelLists(statement: string): string {
       const list = `(${m[1]})`;
       const before = line.slice(0, m.index);
       // Only the parameters after an operator on the same line take labels.
-      const op = /(^|\s)(BY|ON|WITH)(\s|$)/i.exec(before);
+      const op = /(^|\s)(BY|ON|PWITH|WITH)(\s|$)/i.exec(before);
       const head = op ? before.slice(0, op.index + op[0].length) : '';
       // One parameter per entry: a modifier written apart from its name
       // (`y2 @ 1`, `y2 * 0.8`, `y2 @1`) stays with it, so the list lands
@@ -428,18 +443,23 @@ function labelsAcrossLhs(rhs: ModelTerm[], lhsCount: number): string[] | null {
 }
 
 /**
- * Split one flattened MODEL statement at its BY / ON / WITH operator, or
- * null when the statement is dropped: an operator with no variable on one
- * side (`f BY;`, `ON x;`) is not a statement Mplus could run.
+ * Split one flattened MODEL statement at its BY / ON / PWITH / WITH
+ * operator, or null when the statement is dropped:
+ * - an operator with no variable on one side (`f BY;`, `ON x;`) is not a
+ *   statement Mplus could run;
+ * - a random slope (`s | y ON x`) or a latent interaction (`int | f1 XWITH
+ *   f2`) defines a variable the diagram cannot draw yet, so the statement
+ *   makes no edges or nodes (provisional, review of 2026-12-08).
  */
 function splitStatement(flat: string): SplitStmt | null {
+  if (flat.includes('|') || /(^|\s)XWITH(\s|$)/i.test(flat)) return null;
   // Detect the first operator, a whole word in any case. The padding lets it
   // stand first or last, and the split uses the same match.
   const padded = ` ${flat} `;
-  const opMatch = /\s(BY|ON|WITH)\s/i.exec(padded);
+  const opMatch = /\s(BY|ON|PWITH|WITH)\s/i.exec(padded);
   if (!opMatch) return { raw: flat, op: null, lhs: [], rhs: [] };
 
-  const op = opMatch[1].toUpperCase() as ModelOp;
+  const op = opMatch[1].toUpperCase() as SplitOp;
   // Mplus allows multiple LHS for ON/WITH (e.g. `x1 x2 ON f`).
   // For BY there is exactly one latent.
   const lhs = parseTermList(padded.slice(0, opMatch.index));
