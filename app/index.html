@@ -3,6 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- GitHub Pages sends no headers, so the policy is a meta tag. The hash
+         is the inline theme script's; test/csp.test.ts checks it matches. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-YNL+1R2vx2xDIlYsPpOUX8ya1vEnXQOxuOIkP2EfylU='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'"
+    />
     <title>mplusplus - Mplus DGM Editor</title>
     <script>
       // Apply a remembered Light or Dark choice before the first paint, so
