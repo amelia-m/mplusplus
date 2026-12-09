@@ -166,7 +166,7 @@ Tick one when Amelia confirms it, or say which to undo.
 
 ### What the fix agents deferred or assumed (2026-12-09)
 
-Checked by the coordinator on the merged branch: 694 tests pass and 1 is skipped, the build passes, and in the dev server a demo opens, the inspector's 12 controls all have accessible names, Align Top moves three nodes and one Undo restores them, Distribute and CenterX on an already even column move nothing, the export dialog's provenance list refills correctly, and the console shows no errors.
+Checked by the coordinator on the merged branch: 694 tests pass and 1 is skipped (706 after the parser group merged), the build passes, and in the dev server a demo opens, the inspector's 12 controls all have accessible names, Align Top moves three nodes and one Undo restores them, Distribute and CenterX on an already even column move nothing, the export dialog's provenance list refills correctly, and the console shows no errors.
 
 - [ ] **Check: does the built app open from `file://`, with and without the Content-Security-Policy?** AGENTS.md says `dist` works from `file://`, but nobody could test it: the built-in browser turns a file into a snapshot and Playwright refuses `file:`. Two risks: `'self'` may not match `file:` scripts in Chrome, and the `type="module" crossorigin` script may fail from `file://` with or without the policy. Open `app/dist/index.html` from disk in Chrome and Firefox; if only the policy breaks it, drop the directive that does.
 - [ ] **Check: real SVG and PNG downloads under the Content-Security-Policy.** Only the `blob:`/`data:` image to canvas path was exercised in `vite preview`.
@@ -184,7 +184,10 @@ Checked by the coordinator on the merged branch: 694 tests pass and 1 is skipped
 - [ ] **Left open by the docs fix:** the Verkuyten "an SPSS file" wording in the local `docs/reference/` index; the settled "unverified" notes on FILE filters, imputation lists and the command keyword list; two long TODO items (display names, export) edited but not reflowed to one sentence per line.
 - [ ] **Found while checking TODO items: a `%OVERALL%` label after `MODEL:` still makes a node named `%overall%`** (a probe inserting it into `syn_sem.dgm`). Whether Mplus ever writes `%OVERALL%` into a `.dgm` is not known.
 - [ ] **Split commit 425bbe4 (B3 and B4 together)?** It holds the repeated skipped-column pass and the new edge-case layout tests; splitting needs a history rewrite, so it waits for Amelia's word.
-- [ ] **Apply the corpus helper (`app/test/corpus.ts`) to `dgm.test.ts`'s loop**, which the layout group left alone so it would not collide with the parser group; to do once the parser group's branch is merged.
+- [ ] **Decide: cap long names outside the syntax too?** The parser fix drops identifiers over 100 characters from NAMES, USEVARIABLES, weight lists and model terms only; names in the estimate rows, the header variable list and `.out` rows are not capped (a row naming a dropped variable is already dropped by the unknown-row fix).
+- [ ] **Left as is by the parser fix:** only the leading `^\s*` of the multiline regexes became `^[ \t]*`; the trailing `\s*$` and the inner `Number of groups\s+(\d+)` still accept line breaks, which is not quadratic in that position.
+- [ ] **Assumed in the parser fix, to confirm:** a `.out` multiple-group header is exactly two tokens, `Group` and a label that is not BY, ON or WITH, so it assumes group labels are one token (checked only against the existing fixtures); an over-long name drops that list entry or term, not the whole statement; blank lines just before `INPUT_END` now stay in `inputBlock` (nothing reads them); PWITH labels are handed out on the right-hand list before pairing, and lists of different lengths drop the statement.
+- [ ] **Not run against the old code:** the regression test for a NAMES range with 20-digit suffixes, since the old loop never ends and Vitest cannot interrupt it; a scratch script showed both ends round to the same number and the old loop still running after a million steps.
 
 ## Branch review 2026-10-22: lower-priority findings
 
