@@ -82,6 +82,18 @@ describe('transformGroup', () => {
     expect(r.curveSides).toEqual({ 'WITH:a->b': 'left' });
   });
 
+  it('turns variables named constructor and __proto__ like any other, and invents no residual side or box (they read Object.prototype)', () => {
+    const positions = Object.fromEntries([
+      ['constructor', box(0, 0)],
+      ['__proto__', box(40, 0)],
+    ]);
+    const r = transformGroup({ ids: ['constructor', '__proto__', 'toString'], positions, residualSides: {}, curves: [] }, 'flip-h');
+    expect(Object.keys(r.positions).sort()).toEqual(['__proto__', 'constructor']);
+    expect(r.positions.constructor).toEqual(box(40, 0));
+    expect(Object.getPrototypeOf(r.positions)).toBe(Object.prototype);
+    expect(r.residualSides).toEqual({});
+  });
+
   it('leaves positions unchanged when the group is empty or unknown', () => {
     expect(transformGroup({ ...input, ids: ['missing'] }, 'flip-h')).toEqual({
       positions: {},

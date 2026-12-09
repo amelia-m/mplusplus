@@ -14,14 +14,30 @@ export interface LayoutEdits {
   curveSides: Record<string, Side>;
 }
 
+/**
+ * `map[key]` when `map` has `key` as its own property, else undefined. Ids
+ * are variable names, and `constructor` is a legal one: a plain lookup
+ * would find `Object` on the prototype, and `__proto__` the prototype.
+ */
+export function own<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
 export function mergeLayout(layout: LayoutResult, edits: LayoutEdits): LayoutResult {
   const { positions, residualSides, curveSides } = edits;
   return {
     ...layout,
-    nodes: layout.nodes.map((n) => (positions[n.id] ? { ...n, ...positions[n.id] } : n)),
-    residuals: layout.residuals?.map((r) => (residualSides[r.id] ? { ...r, side: residualSides[r.id] } : r)),
-    edges: layout.edges.map((e) =>
-      e.curve && curveSides[e.id] ? { ...e, curve: { ...e.curve, side: curveSides[e.id] } } : e,
-    ),
+    nodes: layout.nodes.map((n) => {
+      const p = own(positions, n.id);
+      return p ? { ...n, ...p } : n;
+    }),
+    residuals: layout.residuals?.map((r) => {
+      const side = own(residualSides, r.id);
+      return side ? { ...r, side } : r;
+    }),
+    edges: layout.edges.map((e) => {
+      const side = e.curve ? own(curveSides, e.id) : undefined;
+      return e.curve && side ? { ...e, curve: { ...e.curve, side } } : e;
+    }),
   };
 }
