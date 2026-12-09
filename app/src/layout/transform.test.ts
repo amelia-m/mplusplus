@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
 import { buildGraph } from '../model/graph.js';
 import { placeSem } from './sem.js';
+import { corpusFiles } from '../../test/corpus.js';
 import {
   curveSidesFollowingResiduals,
   groupPivot,
@@ -125,7 +126,7 @@ describe('turning keeps groups apart and in place', () => {
       }
     return n;
   };
-  for (const file of readdirSync(DGM).filter((f) => f.endsWith('.dgm'))) {
+  for (const file of corpusFiles(DGM)) {
     it(`adds no overlapping boxes when the whole diagram is turned either way (${file})`, () => {
       const graph = buildGraph(parseDgm(readFileSync(join(DGM, file), 'utf8')));
       const placed = placeSem(graph, 120, 56);

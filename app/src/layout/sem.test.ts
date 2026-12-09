@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
 import { buildGraph, type ModelGraph } from '../model/graph.js';
 import { placeSem, segmentCrossesBox } from './sem.js';
 import { MIDDLE_COLUMN_RESIDUAL_SIDE } from './semColumns.js';
 import type { LayoutResult, NodeLayout } from './index.js';
+import { corpusFiles, readCorpus } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
-const load = (name: string): ModelGraph => buildGraph(parseDgm(readFileSync(join(DGM_DIR, name), 'utf8')));
+const fixtures = corpusFiles();
+const load = (name: string): ModelGraph => buildGraph(parseDgm(readCorpus(name)));
 const W = 120;
 const H = 56;
 const center = (n: NodeLayout) => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 });

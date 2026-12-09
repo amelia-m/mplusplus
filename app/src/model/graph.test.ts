@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
 import { buildGraph, hasConfidenceLimits, matchEdgeForRow } from './graph.js';
+import { corpusFiles, DGM_DIR } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
+const fixtures = corpusFiles();
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
