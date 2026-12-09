@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { displayNamePairs, displayNamePatch, effectiveNodeStyle, nodeLabelText } from './styles.js';
+import { displayNamePairs, displayNamePatch, effectiveNodeStyle, nodeLabelText, ownEntry } from './styles.js';
 import { buildGraph, type GraphNode } from '../model/graph.js';
 import { parseDgm } from '../parser/dgm.js';
 
@@ -37,5 +37,17 @@ describe('display names (Amelia, 2026-11-02 and 2026-11-03)', () => {
       { displayName: 'Alpha', mplusName: 'A' },
       { displayName: 'Gamma', mplusName: 'C' },
     ]);
+  });
+});
+
+describe('ownEntry (bug: a variable named constructor read Object from a style map)', () => {
+  it.each(['constructor', '__proto__', 'toString'])('reads nothing inherited for %s', (id) => {
+    expect(ownEntry({ a: { fill: '#fff' } }, id)).toBeUndefined();
+  });
+
+  it('reads an own entry, even one named constructor', () => {
+    const map = JSON.parse('{"constructor": {"fill": "#000"}, "__proto__": {"fill": "#111"}}') as Record<string, { fill: string }>;
+    expect(ownEntry(map, 'constructor')).toEqual({ fill: '#000' });
+    expect(ownEntry(map, '__proto__')).toEqual({ fill: '#111' });
   });
 });

@@ -140,6 +140,15 @@ export const DEFAULT_GLOBAL_STYLE: GlobalStyle = {
   avoidLabelOverlaps: true,
 };
 
+/**
+ * `map[id]` when `map` has its own entry for `id`, else undefined: ids are
+ * Mplus names, and `constructor` or `__proto__` would otherwise read what a
+ * plain object inherits.
+ */
+export function ownEntry<T>(map: Readonly<Record<string, T>>, id: string): T | undefined {
+  return Object.hasOwn(map, id) ? map[id] : undefined;
+}
+
 export function defaultNodeStyle(kind: GraphNode['kind']): NodeStyle {
   return kind === 'latent' ? DEFAULT_NODE_STYLE_LATENT : DEFAULT_NODE_STYLE_OBSERVED;
 }
@@ -232,7 +241,7 @@ export function displayNamePairs(
 ): DisplayNamePair[] {
   const pairs: DisplayNamePair[] = [];
   for (const n of nodes) {
-    const name = nodeStyles[n.id]?.displayName;
+    const name = ownEntry(nodeStyles, n.id)?.displayName;
     if (name != null && name !== n.label) pairs.push({ displayName: name, mplusName: n.label });
   }
   return pairs;
