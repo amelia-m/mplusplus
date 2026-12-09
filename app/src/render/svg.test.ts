@@ -215,4 +215,22 @@ describe('computeSignificanceInputs (Q4)', () => {
     expect(inputs.sign).toBe(-1);
     expect(inputs.magnitude).toBe(0.5);
   });
+
+  it('tests significance in the active coefficient mode (bug: stdyx styled by the unstd t)', () => {
+    const edge = {
+      id: 'ON:x->y',
+      from: 'x',
+      to: 'y',
+      kind: 'ON',
+      free: true,
+      fixed: null,
+      constraint: null,
+      unstd: { value: 0.5, se: 0.1 }, // t 5
+      stdyx: { value: 0.05, se: 0.1 }, // t 0.5
+    } as GraphEdge;
+    const inMode = (coefMode: GlobalStyle['coefMode']) =>
+      computeSignificanceInputs(edge, { global: { ...DEFAULT_GLOBAL_STYLE, coefMode }, pValues: {} }).significant;
+    expect(inMode('unstd')).toBe(true);
+    expect(inMode('stdyx')).toBe(false);
+  });
 });

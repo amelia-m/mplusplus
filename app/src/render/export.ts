@@ -12,7 +12,8 @@
  */
 import { version as packageVersion } from '../../package.json';
 import { DEFAULT_VIEWBOX, formatViewBox, placeCaption, widenToFit, type ViewBox } from '../ui/viewBox.js';
-import type { DisplayNamePair } from './styles.js';
+import { estimateTextWidth } from './labelPlacement.js';
+import { stripXmlIllegal, type DisplayNamePair } from './styles.js';
 
 /** The app's version, from `package.json` at build time. */
 export const APP_VERSION: string = packageVersion;
@@ -153,8 +154,13 @@ export function provenanceLines(record: ProvenanceRecord): string[] {
   return lines;
 }
 
+/**
+ * `text` as XML character data or an attribute value: markup characters
+ * escaped, and characters XML 1.0 does not allow (which no escape can
+ * carry) dropped.
+ */
 export function escapeXml(text: string): string {
-  return text
+  return stripXmlIllegal(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -180,14 +186,6 @@ export function parseViewBox(attr: string | null): ViewBox {
     return { ...DEFAULT_VIEWBOX };
   }
   return { x: parts[0]!, y: parts[1]!, width: parts[2]!, height: parts[3]! };
-}
-
-/**
- * A generous estimate of a line's width: no text measuring outside the DOM,
- * and a block cut off at the edge would lose the hash.
- */
-export function estimateTextWidth(text: string, fontSize: number): number {
-  return text.length * fontSize * 0.62;
 }
 
 export const PROVENANCE_FONT_FAMILY = 'system-ui, sans-serif';
@@ -226,6 +224,8 @@ export function composeSvg(input: ComposeSvgInput): ComposedSvg {
     const x = place.at.x;
     const y0 = vb.y + vb.height + 1.2 * fontSize;
     vb = { ...vb, height: vb.height + lines.length * lineHeight + fontSize };
+    // No text measuring outside the DOM; the estimate is generous, since a
+    // block cut off at the edge would lose the hash.
     const widest = Math.max(...lines.map((l) => estimateTextWidth(l, fontSize)));
     vb = widenToFit(vb, x, widest);
     const texts = lines

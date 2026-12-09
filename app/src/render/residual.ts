@@ -6,6 +6,9 @@
 import type { LayoutResult, Point, Side } from '../layout/index.js';
 import type { GraphEdge } from '../model/graph.js';
 import { boundaryPoint, type Box } from './geometry.js';
+// labelPlacement.ts imports quadraticAt from here; the cycle is safe, as
+// neither module calls the other while it loads.
+import { estimateTextWidth } from './labelPlacement.js';
 import type { NodeShape } from './styles.js';
 
 /**
@@ -254,9 +257,9 @@ export function overlayPoints(o: OverlayGeometry, labelHalfWidth = 0): Point[] {
 
 /**
  * Half the width a covariance value label can take with these label
- * settings, estimated from its longest form (`-0.123 (0.045) [-0.035,
- * 0.211]`) at 0.62 of the font size per character, since the fit has no
- * text measuring; 0 when covariance labels are hidden.
+ * settings, estimated (`estimateTextWidth`) from its longest form
+ * (`-0.123 (0.045) [-0.035, -0.211]`), since the fit has no text
+ * measuring; 0 when covariance labels are hidden.
  */
 export function curveLabelHalfWidth(s: {
   showCoefficients: boolean;
@@ -267,9 +270,10 @@ export function curveLabelHalfWidth(s: {
   fontSize: number;
 }): number {
   if (!s.showCoefficients || !s.showCovarianceLabels) return 0;
-  const number = s.decimals + 3; // sign, digit, point
-  let chars = number;
-  if (s.showSE) chars += number + 2;
-  if (s.showCI) chars += 2 * number + 5;
-  return (chars * 0.62 * s.fontSize) / 2;
+  const digits = `0.${'0'.repeat(s.decimals)}`; // an SE, which has no sign
+  const number = `-${digits}`;
+  let text = number;
+  if (s.showSE) text += ` (${digits})`;
+  if (s.showCI) text += ` [${number}, ${number}]`;
+  return estimateTextWidth(text, s.fontSize) / 2;
 }

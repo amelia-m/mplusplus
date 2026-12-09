@@ -14,6 +14,7 @@ import {
   effectiveNodeStyle,
   activeEstimate,
   nodeLabelText,
+  ownEntry,
   strokeDashArray,
   type EdgeStyle,
   type NodeShape,
@@ -327,7 +328,7 @@ export function nodeShapeLookup(
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   return (id) => {
     const n = nodes.get(id);
-    return n ? nodeShape(n, effectiveNodeStyle(n, nodeStyles[id])) : 'rect';
+    return n ? nodeShape(n, effectiveNodeStyle(n, ownEntry(nodeStyles, id))) : 'rect';
   };
 }
 
@@ -403,7 +404,7 @@ function renderNodes(nodesG: GroupSelection, state: RenderState): void {
 
   merged.each(function (d) {
     const g = select(this);
-    const style = effectiveNodeStyle(d, state.nodeStyles[d.id]);
+    const style = effectiveNodeStyle(d, ownEntry(state.nodeStyles, d.id));
     drawNodeShape(g.select<SVGGElement>('g.node-shape'), d, style);
 
     const lbl = g.select<SVGTextElement>('text.node-label');
@@ -524,7 +525,7 @@ function edgeGeometries(
     const drawn = curve
       ? { d: curve.d, line: { kind: 'quadratic', a: curve.a, control: curve.control, b: curve.b } as const, t0: 0.5 }
       : computePath(base);
-    const style = effectiveEdgeStyle(state.global, computeSignificanceInputs(edge, state), state.edgeStyles[edge.id]);
+    const style = effectiveEdgeStyle(state.global, computeSignificanceInputs(edge, state), ownEntry(state.edgeStyles, edge.id));
     const labelText = formatLabel(edge, state.global, style);
     geoms.push({ ...base, ...drawn, style, labelText, showLabel: edgeLabelShown(edge, state.global, style, labelText) });
   }
@@ -620,12 +621,12 @@ export function computeSignificanceInputs(
   state: Pick<RenderState, 'global' | 'pValues'>,
 ): SignificanceInputs {
   const est = activeEstimate(edge, state.global.coefMode);
-  const pEntry = state.pValues[edge.id];
+  const pEntry = ownEntry(state.pValues, edge.id);
   const pValue =
     pEntry != null ? (state.global.coefMode === 'stdyx' ? pEntry.stdyx : pEntry.unstd) : null;
 
   const source = mapSource(state.global.pSource);
-  const sig = isSignificant(edge, state.global.alpha, source, { pValue });
+  const sig = isSignificant(edge, state.global.alpha, source, { pValue, mode: state.global.coefMode });
 
   let sign: 1 | -1 | 0 | null = null;
   if (est) sign = est.value > 0 ? 1 : est.value < 0 ? -1 : 0;
