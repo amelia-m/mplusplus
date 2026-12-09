@@ -234,10 +234,11 @@ mountInspector(inspectorHost, redraw);
 const selection = wireSelection(svg, marqueeG, redraw);
 wireZoom(svg, view, {
   apply: (vb) => svg.setAttribute('viewBox', formatViewBox(vb)),
-  // Two fingers pan and zoom: a selection box or node drag stops. Positions
+  // Two fingers pan and zoom: a selection box, node press or node drag stops. Positions
   // a drag already wrote stay, and are drawn, so nothing needs redrawing.
   stopOneFingerGestures: () => {
     selection.cancelMarquee();
+    selection.cancelNodePress();
     cancelNodeDrag();
   },
 });
