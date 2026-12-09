@@ -95,6 +95,24 @@ describe('parseOut', () => {
     expect(map['WITH:group->x'].unstd).toBe(0.045);
   });
 
+  it('reads a block whose operator stands on its own line, after blank lines', () => {
+    const text = [
+      'MODEL RESULTS',
+      '',
+      ' F',
+      '',
+      '',
+      '          BY',
+      '    Y1                 0.800      0.050     16.000      0.000',
+      '    Y2                 0.700      0.050     14.000      0.001',
+      '',
+    ].join('\n');
+    expect(parseOut(text).unstd.map((r) => [r.block, r.from, r.to, r.pValue])).toEqual([
+      ['BY', 'f', 'y1', 0],
+      ['BY', 'f', 'y2', 0.001],
+    ]);
+  });
+
   it('still resets the block at a `Group <label>` header', () => {
     const text = [
       'MODEL RESULTS',

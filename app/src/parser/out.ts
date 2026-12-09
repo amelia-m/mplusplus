@@ -156,15 +156,15 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
     // Single-token line that is an identifier - could be a group name (F1)
     // or a variance-style variable. Look ahead for BY/ON/WITH.
     if (tokens.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[0])) {
-      const next = lines.slice(i + 1).find((l) => l.trim().length > 0);
-      const nextTrim = next?.trim() ?? '';
+      // The next non-blank line, found without copying the rest of the lines.
+      let next = i + 1;
+      while (next < lines.length && lines[next].trim().length === 0) next++;
+      const nextTrim = lines[next]?.trim() ?? '';
       const blockMatch = BLOCK_KEYWORDS.find((b) => b.keyword.test(nextTrim));
       if (blockMatch) {
         groupName = tokens[0];
         pendingBlock = blockMatch.block;
-        // skip to the keyword line
-        while (i + 1 < lines.length && lines[i + 1].trim() !== nextTrim) i++;
-        i++; // consume the keyword line
+        i = next; // consume the keyword line
         continue;
       }
       // Else ignore - likely a stray title row.
