@@ -305,7 +305,8 @@ function parseModelBlock(text: string, observedOrder: string[]): ModelStmt[] {
     .split(';')
     .map((s) => spreadLabelLists(s).replace(/\s+/g, ' ').trim())
     .filter((s) => s.length > 0)
-    .map(splitStatement);
+    .map(splitStatement)
+    .filter((s): s is SplitStmt => s !== null);
 
   // Latents are ordered by their BY statements, wherever a range naming
   // them appears (User's Guide v8, ch. 17 p. 731), so collect them first.
@@ -426,22 +427,25 @@ function labelsAcrossLhs(rhs: ModelTerm[], lhsCount: number): string[] | null {
   return labels && labels.length === lhsCount ? labels : null;
 }
 
-/** Split one flattened MODEL statement at its BY / ON / WITH operator. */
-function splitStatement(flat: string): SplitStmt {
-  // Detect operator. Match BY / ON / WITH as whole words, case-insensitive.
-  const opMatch = /\s(BY|ON|WITH)\s/i.exec(' ' + flat + ' ');
+/**
+ * Split one flattened MODEL statement at its BY / ON / WITH operator, or
+ * null when the statement is dropped: an operator with no variable on one
+ * side (`f BY;`, `ON x;`) is not a statement Mplus could run.
+ */
+function splitStatement(flat: string): SplitStmt | null {
+  // Detect the first operator, a whole word in any case. The padding lets it
+  // stand first or last, and the split uses the same match.
+  const padded = ` ${flat} `;
+  const opMatch = /\s(BY|ON|WITH)\s/i.exec(padded);
   if (!opMatch) return { raw: flat, op: null, lhs: [], rhs: [] };
 
   const op = opMatch[1].toUpperCase() as ModelOp;
-  // Split exactly once on the operator with surrounding spaces.
-  const opRe = new RegExp(`\\s${op}\\s`, 'i');
-  const idx = flat.search(opRe);
-  const lhsPart = flat.slice(0, idx).trim();
-  const rhsPart = flat.slice(idx).replace(opRe, '').trim();
-
   // Mplus allows multiple LHS for ON/WITH (e.g. `x1 x2 ON f`).
   // For BY there is exactly one latent.
-  return { raw: flat, op, lhs: parseTermList(lhsPart), rhs: parseTermList(rhsPart) };
+  const lhs = parseTermList(padded.slice(0, opMatch.index));
+  const rhs = parseTermList(padded.slice(opMatch.index + opMatch[0].length));
+  if (lhs.length === 0 || rhs.length === 0) return null;
+  return { raw: flat, op, lhs, rhs };
 }
 
 /**

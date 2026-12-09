@@ -511,6 +511,11 @@ describe('parseDgm - MODEL block ends at the next section header (F1.3)', () => 
     expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
   });
 
+  it('drops a statement with no variable on one side of its operator (`g BY;` made a phantom indicator `Y`)', () => {
+    const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ng BY;\ny1 ON;\nON y2;\ny3 WITH 1;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+  });
+
   it('rejects standalone pins whose name is not an identifier (`y1-y9@1;`, `[y1@0];`)', () => {
     // y9 is not a variable, so `y1-y9` is not a list Mplus could expand.
     const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ny1-y9@1;\n[y1@0];');
