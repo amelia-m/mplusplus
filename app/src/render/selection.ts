@@ -6,7 +6,13 @@
 import { useStore } from '../state/store.js';
 import type { Point } from '../layout/index.js';
 import type { GroupSelection } from './svg.js';
-import { exceedsClickThreshold, nodePointerSelection, type SelectionChange } from './interaction.js';
+import {
+  exceedsClickThreshold,
+  marqueeHits,
+  marqueeSelection,
+  nodePointerSelection,
+  type SelectionChange,
+} from './interaction.js';
 
 export interface SelectionWiring {
   /**
@@ -186,11 +192,8 @@ export function wireSelection(
 
   const onPointerUp = (event: PointerEvent) => {
     if (!marqueeStart || event.pointerId !== marqueePointer) return;
+    const start = marqueeStart;
     const end = clientToSvg(svg, event.clientX, event.clientY);
-    const x1 = Math.min(marqueeStart.x, end.x);
-    const y1 = Math.min(marqueeStart.y, end.y);
-    const x2 = Math.max(marqueeStart.x, end.x);
-    const y2 = Math.max(marqueeStart.y, end.y);
     const moved =
       didMarquee || exceedsClickThreshold(marqueeClientStart, { x: event.clientX, y: event.clientY });
     endMarquee();
@@ -204,18 +207,8 @@ export function wireSelection(
       return;
     }
 
-    const positions = useStore.getState().positions;
-    const hits = new Set<string>();
-    for (const [id, p] of Object.entries(positions)) {
-      const cx = p.x + p.width / 2;
-      const cy = p.y + p.height / 2;
-      if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) hits.add(id);
-    }
-    if (marqueeShift) {
-      for (const id of useStore.getState().selection) hits.add(id);
-    }
-    useStore.getState().setSelection(hits);
-    if (!marqueeShift) useStore.getState().clearEdgeSelection();
+    const { positions, selection } = useStore.getState();
+    applyNodeChange(marqueeSelection(marqueeHits(positions, start, end), selection, marqueeShift));
     redraw();
   };
 
