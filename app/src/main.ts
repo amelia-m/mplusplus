@@ -125,7 +125,7 @@ app.innerHTML = `
     <input type="file" id="filepicker" accept=".dgm,.out" />
     <details id="demos" class="demos">
       <summary>Or click here to select a demo example</summary>
-      <p class="demos-note">Invented models fitted by Mplus to simulated data. Open one, or download its files to try a drop. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
+      <p class="demos-note">Invented models fitted by Mplus to simulated data. Click one to open it. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
       <ul id="demo-list"></ul>
     </details>
   </div>
@@ -262,14 +262,14 @@ onGestureEnd(() => {
 });
 
 dropzone.addEventListener('click', (e) => {
-  // A click in the demo list opens a demo or a download, not the file picker.
+  // A click in the demo list opens a demo, not the file picker.
   if ((e.target as Element).closest('#demos')) return;
   picker.click();
 });
 
 mountDemos(document.querySelector<HTMLUListElement>('#demo-list')!);
 
-/** One row per demo: an Open button and a download link per file. */
+/** One row per demo: a button that opens it. */
 function mountDemos(list: HTMLUListElement): void {
   for (const demo of DEMOS) {
     const item = document.createElement('li');
@@ -277,15 +277,9 @@ function mountDemos(list: HTMLUListElement): void {
     open.type = 'button';
     open.className = 'btn';
     open.textContent = demo.label;
+    open.title = `Open ${demo.files.map((f) => f.name).join(' and ')}`;
     open.addEventListener('click', () => void openDemo(demo));
     item.append(open);
-    for (const f of demo.files) {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([f.text], { type: 'text/plain' }));
-      link.download = f.name;
-      link.textContent = f.name;
-      item.append(' ', link);
-    }
     list.append(item);
   }
 }

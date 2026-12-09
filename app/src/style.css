@@ -263,8 +263,6 @@ html, body {
   gap: 6px;
 }
 
-.demos a { color: var(--accent); font-size: 12px; }
-
 .toast {
   position: fixed;
   top: 12px;
