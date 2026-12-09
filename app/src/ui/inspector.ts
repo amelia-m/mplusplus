@@ -31,6 +31,7 @@ import {
   displayNameField,
   edgeInspectorStyle,
   nodeInspectorStyle,
+  ownEntry,
   residualIds,
   residualSideChoice,
   type ResidualSideChoice,
@@ -253,7 +254,7 @@ function displayNameRows(redraw: Redraw): Row<NodeStyle>[] {
     : 'Select one variable to change its display name';
   inp.setAttribute('aria-label', 'Display name');
   const showStored = (): void => {
-    inp.value = useStore.getState().nodeStyles[node.id]?.displayName ?? '';
+    inp.value = ownEntry(useStore.getState().nodeStyles, node.id)?.displayName ?? '';
   };
   inp.addEventListener('change', () => {
     useStore.getState().setNodeStyles([node.id], displayNamePatch(node, inp.value));
