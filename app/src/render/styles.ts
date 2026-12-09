@@ -168,6 +168,12 @@ export interface SignificanceInputs {
   magnitude: number | null;
 }
 
+/**
+ * Widest stroke magnitude scaling draws, in px (provisional, whole-project
+ * review 2026-12-08: a coefficient of 40 drew 121 px).
+ */
+export const MAX_SCALED_EDGE_WIDTH = 12;
+
 export function deriveEdgeBase(g: GlobalStyle, sig: SignificanceInputs): EdgeStyle {
   const base = { ...DEFAULT_EDGE_STYLE };
   // NS edges: dashed, light gray, constant thin width.
@@ -184,7 +190,10 @@ export function deriveEdgeBase(g: GlobalStyle, sig: SignificanceInputs): EdgeSty
   if (sig.sign === -1) stroke = g.negativeColor;
   let strokeWidth = g.baseEdgeWidth;
   if (g.magnitudeScaling && sig.magnitude != null && Number.isFinite(sig.magnitude)) {
-    strokeWidth = g.baseEdgeWidth + g.magnitudeScale * sig.magnitude;
+    // Capped, so a large unstandardized coefficient cannot draw a wall; a
+    // base width already above the cap is kept.
+    const cap = Math.max(MAX_SCALED_EDGE_WIDTH, g.baseEdgeWidth);
+    strokeWidth = Math.min(g.baseEdgeWidth + g.magnitudeScale * sig.magnitude, cap);
   }
   return { ...base, stroke, strokeWidth };
 }

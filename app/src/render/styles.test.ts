@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { displayNamePairs, displayNamePatch, effectiveNodeStyle, nodeLabelText, ownEntry } from './styles.js';
+import {
+  DEFAULT_GLOBAL_STYLE,
+  MAX_SCALED_EDGE_WIDTH,
+  deriveEdgeBase,
+  displayNamePairs,
+  displayNamePatch,
+  effectiveNodeStyle,
+  nodeLabelText,
+  ownEntry,
+  type GlobalStyle,
+  type SignificanceInputs,
+} from './styles.js';
 import { buildGraph, type GraphNode } from '../model/graph.js';
 import { parseDgm } from '../parser/dgm.js';
 
@@ -49,5 +60,18 @@ describe('ownEntry (bug: a variable named constructor read Object from a style m
     const map = JSON.parse('{"constructor": {"fill": "#000"}, "__proto__": {"fill": "#111"}}') as Record<string, { fill: string }>;
     expect(ownEntry(map, 'constructor')).toEqual({ fill: '#000' });
     expect(ownEntry(map, '__proto__')).toEqual({ fill: '#111' });
+  });
+});
+
+describe('magnitude scaling cap (bug: a coefficient of 40 drew a 121 px edge)', () => {
+  const g: GlobalStyle = { ...DEFAULT_GLOBAL_STYLE, magnitudeScaling: true, magnitudeScale: 3, baseEdgeWidth: 1.5 };
+  const sig = (magnitude: number): SignificanceInputs => ({ significant: true, sign: 1, magnitude });
+
+  it('caps the scaled width at MAX_SCALED_EDGE_WIDTH', () => {
+    expect(deriveEdgeBase(g, sig(40)).strokeWidth).toBe(MAX_SCALED_EDGE_WIDTH);
+  });
+
+  it('keeps a base width set above the cap', () => {
+    expect(deriveEdgeBase({ ...g, baseEdgeWidth: 20 }, sig(1)).strokeWidth).toBe(20);
   });
 });
