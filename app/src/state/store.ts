@@ -169,6 +169,31 @@ function patchStyles<T extends object>(
   return next ?? styles;
 }
 
+/**
+ * The sparse side map `cur` with `updates` laid over it: a side equal to
+ * the layout's default (`defaults`) is removed rather than stored, and one
+ * equal to the stored side is left alone. Returns `cur` itself when nothing
+ * changes, so the action can skip the write.
+ */
+function overSides(
+  cur: Record<string, Side>,
+  updates: Record<string, Side>,
+  defaults: ReadonlyMap<string, Side>,
+): Record<string, Side> {
+  let next: Record<string, Side> | null = null;
+  for (const [id, side] of Object.entries(updates)) {
+    if (side === defaults.get(id)) {
+      if (!Object.hasOwn(cur, id)) continue;
+      next ??= { ...cur };
+      delete next[id];
+    } else if (getOwn(cur, id) !== side) {
+      next ??= { ...cur };
+      setOwn(next, id, side);
+    }
+  }
+  return next ?? cur;
+}
+
 export const useStore = create<AppState & AppActions>()(
   // zundo's temporal middleware wraps the store and exposes a separate
   // `temporal` API for undo/redo.
@@ -344,12 +369,19 @@ export const useStore = create<AppState & AppActions>()(
           return e.curve && edge ? [{ id: e.id, from: edge.from, to: edge.to, side: getOwn(curveSides, e.id) ?? e.curve.side }] : [];
         });
         const r = transformGroup({ ids, positions, residualSides: drawnResiduals, curves }, op);
-        if (Object.keys(r.positions).length === 0) return;
-        set({
+        const residualDefault = new Map((layout.residuals ?? []).map((res) => [res.id, res.side]));
+        const curveDefault = new Map(layout.edges.flatMap((e) => (e.curve ? [[e.id, e.curve.side] as const] : [])));
+        const next = {
           positions: mergeRecord(positions, r.positions),
-          residualSides: { ...residualSides, ...r.residualSides },
-          curveSides: { ...curveSides, ...r.curveSides },
-        });
+          residualSides: overSides(residualSides, r.residualSides, residualDefault),
+          curveSides: overSides(curveSides, r.curveSides, curveDefault),
+        };
+        // A turn that moves nothing (one node flipped across its own center,
+        // its residual on the flip's axis) writes nothing and adds no undo entry.
+        if (next.positions === positions && next.residualSides === residualSides && next.curveSides === curveSides) {
+          return;
+        }
+        set(next);
       },
     }),
     {

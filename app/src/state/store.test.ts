@@ -487,9 +487,27 @@ describe('rotation and residual sides (Amelia, 2026-11-03)', () => {
 
   it('turns a residual side the user already set, not the layout side', () => {
     setup();
-    useStore.getState().setResidualSides(['a'], 'right');
+    useStore.getState().setResidualSides(['a'], 'top');
     useStore.getState().transformNodes(['a'], 'rotate-cw');
-    expect(useStore.getState().residualSides.a).toBe('bottom');
+    expect(useStore.getState().residualSides.a).toBe('right');
+  });
+
+  it('adds no undo entry for flipping one node whose residual stays on the layout side (an explicit default was stored)', () => {
+    setup();
+    const before = useStore.getState();
+    useStore.getState().transformNodes(['f'], 'flip-h');
+    const after = useStore.getState();
+    expect(past()).toBe(0);
+    expect(after.positions).toBe(before.positions);
+    expect(after.residualSides).toBe(before.residualSides);
+    expect(after.curveSides).toBe(before.curveSides);
+  });
+
+  it('removes a stored side that a turn brings back to the layout side, keeping the map sparse', () => {
+    setup();
+    useStore.getState().setResidualSides(['a'], 'top');
+    useStore.getState().transformNodes(['a'], 'flip-v');
+    expect(useStore.getState().residualSides).toEqual({});
   });
 
   it('moves a covariance curve drawn between residual tails along with its residuals, in the same undo entry', () => {
