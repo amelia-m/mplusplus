@@ -29,9 +29,29 @@ export function valueEqual(a: unknown, b: unknown): boolean {
   if (proto !== Object.prototype) return false;
   const ra = a as Record<string, unknown>;
   const rb = b as Record<string, unknown>;
-  for (const k of Object.keys(ra)) if (!valueEqual(ra[k], rb[k])) return false;
-  for (const k of Object.keys(rb)) if (!(k in ra) && rb[k] !== undefined) return false;
+  // Own keys only: a variable may be named `constructor` or `__proto__`,
+  // which an inherited lookup or `in` would find on every object.
+  for (const k of Object.keys(ra)) if (!valueEqual(ra[k], getOwn(rb, k))) return false;
+  for (const k of Object.keys(rb)) if (!Object.hasOwn(ra, k) && rb[k] !== undefined) return false;
   return true;
+}
+
+/**
+ * `r[key]` when `r` has `key` as its own property, else undefined. Maps in
+ * the store are keyed by variable and edge ids, and a variable may be named
+ * `constructor` (or `__proto__`), which a plain lookup finds on
+ * `Object.prototype`.
+ */
+export function getOwn<T>(r: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(r, key) ? r[key] : undefined;
+}
+
+/**
+ * Set `r[key] = value` as an own, enumerable property, also for the key
+ * `__proto__`, which a plain assignment would take as the prototype.
+ */
+export function setOwn<T>(r: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(r, key, { value, writable: true, enumerable: true, configurable: true });
 }
 
 /**
@@ -40,7 +60,7 @@ export function valueEqual(a: unknown, b: unknown): boolean {
  */
 export function mergeRecord<T>(cur: Record<string, T>, updates: Record<string, T>): Record<string, T> {
   for (const k of Object.keys(updates)) {
-    if (!valueEqual(cur[k], updates[k])) return { ...cur, ...updates };
+    if (!valueEqual(getOwn(cur, k), updates[k])) return { ...cur, ...updates };
   }
   return cur;
 }

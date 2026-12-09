@@ -420,6 +420,22 @@ describe('display names in the store (Amelia, 2026-11-03)', () => {
   });
 });
 
+describe('loadGraph positions (X2)', () => {
+  it('keeps a node named __proto__ as its own position (the assignment set the prototype)', () => {
+    const box = { x: 1, y: 2, width: 3, height: 4 };
+    useStore.getState().loadGraph({ nodes: [], edges: [], source: {} as never } as never, {
+      nodes: [{ id: '__proto__', ...box }],
+      edges: [],
+      width: 0,
+      height: 0,
+    });
+    const { positions } = useStore.getState();
+    expect(Object.hasOwn(positions, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(positions, '__proto__')?.value).toEqual(box);
+    expect(Object.getPrototypeOf(positions)).toBe(Object.prototype);
+  });
+});
+
 describe('rotation and residual sides (Amelia, 2026-11-03)', () => {
   // A factor f above two indicators; layout residuals: f on top, a and b below.
   // A covariance a-b bulging down.
@@ -471,9 +487,27 @@ describe('rotation and residual sides (Amelia, 2026-11-03)', () => {
 
   it('turns a residual side the user already set, not the layout side', () => {
     setup();
-    useStore.getState().setResidualSides(['a'], 'right');
+    useStore.getState().setResidualSides(['a'], 'top');
     useStore.getState().transformNodes(['a'], 'rotate-cw');
-    expect(useStore.getState().residualSides.a).toBe('bottom');
+    expect(useStore.getState().residualSides.a).toBe('right');
+  });
+
+  it('adds no undo entry for flipping one node whose residual stays on the layout side (an explicit default was stored)', () => {
+    setup();
+    const before = useStore.getState();
+    useStore.getState().transformNodes(['f'], 'flip-h');
+    const after = useStore.getState();
+    expect(past()).toBe(0);
+    expect(after.positions).toBe(before.positions);
+    expect(after.residualSides).toBe(before.residualSides);
+    expect(after.curveSides).toBe(before.curveSides);
+  });
+
+  it('removes a stored side that a turn brings back to the layout side, keeping the map sparse', () => {
+    setup();
+    useStore.getState().setResidualSides(['a'], 'top');
+    useStore.getState().transformNodes(['a'], 'flip-v');
+    expect(useStore.getState().residualSides).toEqual({});
   });
 
   it('moves a covariance curve drawn between residual tails along with its residuals, in the same undo entry', () => {
@@ -491,6 +525,35 @@ describe('rotation and residual sides (Amelia, 2026-11-03)', () => {
     useStore.getState().setResidualSides(['a', 'b'], null);
     expect(useStore.getState().residualSides).toEqual({});
     expect(useStore.getState().curveSides).toEqual({});
+  });
+
+  it('turns the drawn residual of a variable named constructor (Object.prototype.constructor was read as its side)', () => {
+    useStore.setState({
+      graph: { nodes: [], edges: [], source: {} as never } as never,
+      layout: { nodes: [], edges: [], residuals: [{ id: 'constructor', side: 'top' }], width: 0, height: 0 },
+      positions: Object.fromEntries([['constructor', pos(0)]]),
+      residualSides: {},
+      curveSides: {},
+    });
+    useStore.getState().transformNodes(['constructor'], 'rotate-cw');
+    expect(Object.hasOwn(useStore.getState().residualSides, 'constructor')).toBe(true);
+    expect(useStore.getState().residualSides.constructor).toBe('right');
+  });
+
+  it('records a residual side for a variable named constructor as an undo entry (valueEqual saw it on every object)', () => {
+    setup();
+    useStore.getState().setResidualSides(['constructor'], 'left');
+    expect(past()).toBe(1);
+    temporal.getState().undo();
+    expect(Object.hasOwn(useStore.getState().residualSides, 'constructor')).toBe(false);
+  });
+
+  it('stores a residual side for a variable named __proto__ as its own key (the assignment set the prototype)', () => {
+    setup();
+    useStore.getState().setResidualSides(['__proto__'], 'left');
+    const sides = useStore.getState().residualSides;
+    expect(Object.hasOwn(sides, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(sides)).toBe(Object.prototype);
   });
 
   it('sets and clears residual sides for several nodes at once, adding nothing for a no-op', () => {
