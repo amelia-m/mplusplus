@@ -9,9 +9,10 @@ import type { DgmFile, EstimateRow, ModelStmt, ModelTerm } from '../parser/dgm.j
  * Estimate rows from the DGM table that name two variables are matched to
  * edges by endpoints, preferring an edge of the row's own type (see
  * `matchEdgeForRow`; single-variable variance rows are skipped). A row with
- * no matching edge synthesizes one: a covariance row (code 2, 12, 22, 32
- * or 92) becomes an undirected `COVAR` edge, and any other row becomes an
- * `ON` edge from the row's `from` to its `to`. Codes 1 and 2
+ * no matching edge between two variables the graph already has synthesizes
+ * one: a covariance row (code 2, 12, 22, 32 or 92) becomes an undirected
+ * `COVAR` edge, and any other row becomes an `ON` edge from the row's
+ * `from` to its `to`; a row naming any other variable is dropped. Codes 1 and 2
  * (unstandardized loading or regression, and covariance) and 11 and 12
  * (their STDYX forms) attach an estimate, SE and confidence limits to the
  * edge, except a `999.000` estimate, which Mplus writes for a parameter it
@@ -161,7 +162,7 @@ export function buildGraph(dgm: DgmFile): ModelGraph {
   }
 
   // Attach numeric estimates from the post-INPUT_END table.
-  attachEstimates(dgm.estimates, edges, upsertEdge);
+  attachEstimates(dgm.estimates, edges, nodes, upsertEdge);
   attachResiduals(dgm.estimates, nodes);
 
   return { nodes: Array.from(nodes.values()), edges: Array.from(edges.values()), source: dgm };
@@ -259,16 +260,20 @@ export function matchEdgeForRow(
 function attachEstimates(
   rows: EstimateRow[],
   edges: Map<string, GraphEdge>,
+  nodes: ReadonlyMap<string, GraphNode>,
   upsert: EdgeUpsert,
 ): void {
   for (const row of rows) {
     if (row.to == null) continue; // residual / variance row, not an edge
     // Estimate-only edges (e.g. a covariance between observed vars that
     // wasn't declared `WITH` in the syntax) are synthesized: COVAR for a
-    // covariance code, ON for anything else.
+    // covariance code, ON for anything else. Only between variables the
+    // graph already has: a row naming any other variable is dropped, so
+    // the table cannot add boxes the syntax and header do not describe.
+    const matched = matchEdgeForRow(row.code, row.from, row.to, edges.values());
+    if (!matched && !(nodes.has(lower(row.from)) && nodes.has(lower(row.to)))) continue;
     const edge =
-      matchEdgeForRow(row.code, row.from, row.to, edges.values()) ??
-      upsert(COVARIANCE_CODES.has(row.code) ? 'COVAR' : 'ON', row.from, row.to);
+      matched ?? upsert(COVARIANCE_CODES.has(row.code) ? 'COVAR' : 'ON', row.from, row.to);
 
     // A label row (91, 92) carries a label and no estimate.
     if (row.constraintLabel !== null) {

@@ -287,6 +287,19 @@ describe('buildGraph - symmetric edges are deduplicated (X3)', () => {
   });
 });
 
+describe('buildGraph - rows naming unknown variables', () => {
+  it('synthesizes no edge or node from rows naming a variable the graph does not have (a row added a box)', () => {
+    const before = synthGraph('f BY y1 y2 y3;');
+    const g = synthGraph('f BY y1 y2 y3;', [
+      '1 1 zz y1 0.500 0.100',
+      '2 1 y1 qq 0.100 0.020',
+      '91 1 zz qq b',
+    ]);
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(['f', 'y1', 'y2', 'y3']);
+    expect(g.edges).toEqual(before.edges);
+  });
+});
+
 describe('buildGraph - estimate rows prefer exact direction (P1)', () => {
   it.each([
     [['2 1 y1 y3 0.100 0.020', '1 1 y3 y1 0.400 0.090']],
