@@ -45,6 +45,18 @@ describe('isSignificant', () => {
     expect(ns).toBe(false);
   });
 
+  describe('uses the active coefficient mode only (bug: stdyx styled by the unstd t)', () => {
+    const both: GraphEdge = { ...makeEdge(0.5, 0.2), stdyx: { value: 0.1, se: 0.2 } }; // t 2.5 unstd, 0.5 stdyx
+    it.each([
+      ['unstd', both, true],
+      ['stdyx', both, false],
+      ['stdyx', makeEdge(0.5, 0.2), null], // no stdyx estimate: undecided, not the unstd t
+      ['unstd', { ...makeEdge(0, 1), unstd: null, stdyx: { value: 0.5, se: 0.2 } }, null],
+    ] as const)('mode %s', (mode, edge, expected) => {
+      expect(isSignificant(edge, 0.05, 'tstat', { mode })).toBe(expected);
+    });
+  });
+
   it("returns null under source='out' when no p-value is available", () => {
     expect(isSignificant(makeEdge(0.5, 0.2), 0.05, 'out')).toBe(null);
   });

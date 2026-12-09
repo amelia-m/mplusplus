@@ -625,7 +625,7 @@ export function computeSignificanceInputs(
     pEntry != null ? (state.global.coefMode === 'stdyx' ? pEntry.stdyx : pEntry.unstd) : null;
 
   const source = mapSource(state.global.pSource);
-  const sig = isSignificant(edge, state.global.alpha, source, { pValue });
+  const sig = isSignificant(edge, state.global.alpha, source, { pValue, mode: state.global.coefMode });
 
   let sign: 1 | -1 | 0 | null = null;
   if (est) sign = est.value > 0 ? 1 : est.value < 0 ? -1 : 0;
