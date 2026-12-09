@@ -141,17 +141,17 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
       continue;
     }
 
-    // "GROUP <name>" headers in multi-group output reset the group state.
-    if (/^Group\s+\S+/i.test(trimmed)) {
-      groupName = null;
-      pendingBlock = null;
-      continue;
-    }
-
     // Detect the form `<NAME>` immediately followed (next non-blank line) by
     // `BY`/`ON`/`WITH`. That happens when the indicator label is on its own
     // line in fixed-format output. We also accept `<NAME> BY` on a single line.
     const tokens = trimmed.split(/\s+/);
+
+    // "GROUP <name>" headers in multi-group output reset the group state.
+    if (isGroupHeader(tokens)) {
+      groupName = null;
+      pendingBlock = null;
+      continue;
+    }
 
     // Single-token line that is an identifier - could be a group name (F1)
     // or a variance-style variable. Look ahead for BY/ON/WITH.
@@ -214,6 +214,19 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
   }
 
   return rows;
+}
+
+/**
+ * A multiple-group header, `Group <label>`: exactly two tokens, the first
+ * `Group`. A variable named GROUP is not one: its data row has four numbers
+ * after the name, and its own block line (`GROUP    ON`) names an operator.
+ */
+function isGroupHeader(tokens: string[]): boolean {
+  return (
+    tokens.length === 2 &&
+    /^Group$/i.test(tokens[0]) &&
+    !BLOCK_KEYWORDS.some((b) => b.keyword.test(tokens[1]))
+  );
 }
 
 interface DataRow {

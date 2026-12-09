@@ -74,6 +74,46 @@ describe('parseOut', () => {
     ].join('\n');
     expect(parseOut(text).stdyx.map((r) => r.to)).toEqual(['y1']);
   });
+
+  it('reads the rows of a variable named GROUP, which were taken for a multiple-group header', () => {
+    const text = [
+      'MODEL RESULTS',
+      '                    Estimate       S.E.  Est./S.E.    P-Value',
+      '',
+      ' Y        ON',
+      '    X                  0.500      0.100      5.000      0.000',
+      '    GROUP              0.300      0.100      3.000      0.003',
+      '    Z                  0.200      0.100      2.000      0.046',
+      '',
+      ' GROUP    WITH',
+      '    X                  0.100      0.050      2.000      0.045',
+      '',
+    ].join('\n');
+    const map = buildPValueMap(parseOut(text));
+    expect(map['ON:group->y'].unstd).toBe(0.003);
+    expect(map['ON:z->y'].unstd).toBe(0.046);
+    expect(map['WITH:group->x'].unstd).toBe(0.045);
+  });
+
+  it('still resets the block at a `Group <label>` header', () => {
+    const text = [
+      'MODEL RESULTS',
+      '',
+      'Group G1',
+      '',
+      ' Y        ON',
+      '    X                  0.500      0.100      5.000      0.000',
+      '',
+      'Group G2',
+      '',
+      '    Z                  0.200      0.100      2.000      0.046',
+      '',
+    ].join('\n');
+    expect(parseOut(text).unstd.map((r) => [r.block, r.from, r.to])).toEqual([
+      ['ON', 'x', 'y'],
+      ['Other', 'z', null],
+    ]);
+  });
 });
 
 describe('buildPValueMap', () => {
