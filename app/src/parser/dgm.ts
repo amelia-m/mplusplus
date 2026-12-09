@@ -114,7 +114,12 @@ export interface DgmFile {
   origin?: 'out';
 }
 
-const INPUT_END_RE = /^\s*INPUT_END\s*$/m;
+/**
+ * The `INPUT_END` line. Its indentation is `[ \t]*`, not `\s*`: with the `m`
+ * flag, `^\s*` retries from every line of a blank run and takes quadratic
+ * time on a long one.
+ */
+const INPUT_END_RE = /^[ \t]*INPUT_END\s*$/m;
 
 /**
  * Regex source for the separator between an Mplus option name and its value.

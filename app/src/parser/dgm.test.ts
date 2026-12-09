@@ -201,6 +201,22 @@ describe('parseDgm - published model with confidence limits (dc_tol_sem.dgm)', (
   });
 });
 
+describe('parseDgm - INPUT_END search', () => {
+  it('rejects a file with a long run of blank lines and no INPUT_END in linear time (`^\\s*` with the m flag was quadratic)', () => {
+    const text = `TITLE: t\n${'\n'.repeat(60000)}MODEL: f BY y1;`;
+    const t0 = performance.now();
+    expect(() => parseDgm(text)).toThrow('Missing INPUT_END');
+    // About 0 ms with `[ \t]*`; seconds with `^\s*`.
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('still finds an indented INPUT_END after blank lines', () => {
+    const dgm = parseDgm(synthDgm('VARIABLE: NAMES = y1 y2 y3;\nMODEL:\nf BY y1 y2 y3;\n\n\n').replace('INPUT_END', '  INPUT_END'));
+    expect(dgm.modelStatements.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+    expect(dgm.header.allVariables).toEqual(['y1', 'y2', 'y3', 'f']);
+  });
+});
+
 /** Minimal synthetic .dgm: one latent `f` measured by y1..y3. */
 function synthDgm(input: string, rows: string[] = []): string {
   return [
