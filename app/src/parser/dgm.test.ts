@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { parseDgm } from './dgm.js';
+import { corpusFiles, readCorpus } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
+const fixtures = corpusFiles();
 
 describe('parseDgm - corpus smoke tests', () => {
   for (const name of fixtures) {
     it(`parses ${name} without error and yields non-empty results`, () => {
-      const text = readFileSync(join(DGM_DIR, name), 'utf8');
+      const text = readCorpus(name);
       const dgm = parseDgm(text);
 
       expect(dgm.inputBlock.length).toBeGreaterThan(0);
@@ -59,7 +57,7 @@ describe('parseDgm - corpus smoke tests', () => {
 
 describe('parseDgm - Mplus level line (column per variable, -1 for indicators)', () => {
   it('reads the level of each variable of syn_sem.dgm', () => {
-    const { header } = parseDgm(readFileSync(join(DGM_DIR, 'syn_sem.dgm'), 'utf8'));
+    const { header } = parseDgm(readCorpus('syn_sem.dgm'));
     const level = (v: string) => header.levels![header.allVariables.indexOf(v)];
     expect([level('a1'), level('z1'), level('fa'), level('fb'), level('fc'), level('x1')]).toEqual(
       [-1, 0, 1, 2, 3, 4],
@@ -67,7 +65,7 @@ describe('parseDgm - Mplus level line (column per variable, -1 for indicators)',
   });
 
   it('gives null, without throwing, when the header lacks the level line', () => {
-    const text = readFileSync(join(DGM_DIR, 'syn_path.dgm'), 'utf8').replace(
+    const text = readCorpus('syn_path.dgm').replace(
       /^1 2 2 0 0 0$/m,
       'not a level line',
     );
@@ -78,7 +76,7 @@ describe('parseDgm - Mplus level line (column per variable, -1 for indicators)',
 // syn_sem.dgm: synthetic fixture (invented model and names, data simulated
 // with Mplus MONTECARLO, fitted with Mplus 8.11). See dgm/README.md.
 describe('parseDgm - syn_sem.dgm specific', () => {
-  const text = readFileSync(join(DGM_DIR, 'syn_sem.dgm'), 'utf8');
+  const text = readCorpus('syn_sem.dgm');
   const dgm = parseDgm(text);
 
   it('extracts the three latents from the groupings header', () => {
@@ -130,7 +128,7 @@ describe('parseDgm - syn_sem.dgm specific', () => {
 });
 
 describe('parseDgm - constraint-label rows of every type (syn_label.dgm)', () => {
-  const dgm = parseDgm(readFileSync(join(DGM_DIR, 'syn_label.dgm'), 'utf8'));
+  const dgm = parseDgm(readCorpus('syn_label.dgm'));
   const rows = (code: number) =>
     dgm.estimates
       .filter((e) => e.code === code)
@@ -195,7 +193,7 @@ describe('parseDgm - label lists', () => {
 // OUTPUT: CINTERVAL.
 describe('parseDgm - published model with confidence limits (dc_tol_sem.dgm)', () => {
   it('reads all 105 estimate rows, each with limits (it read 0 before the CINTERVAL fix)', () => {
-    const dgm = parseDgm(readFileSync(join(DGM_DIR, 'dc_tol_sem.dgm'), 'utf8'));
+    const dgm = parseDgm(readCorpus('dc_tol_sem.dgm'));
     expect(dgm.estimates).toHaveLength(105);
     expect(dgm.estimates.filter((r) => r.ci === null)).toEqual([]);
   });
@@ -553,7 +551,7 @@ describe('parseDgm - spaced modifier values (F1.4, F1.5)', () => {
 // syn_path.dgm: synthetic path analysis with no latent variables (Mplus 8.11).
 describe('parseDgm - a header with no latent groupings (groupings count 0 lost every estimate)', () => {
   it('reads the estimate rows of syn_path.dgm, whose groupings count is 0', () => {
-    const dgm = parseDgm(readFileSync(join(DGM_DIR, 'syn_path.dgm'), 'utf8'));
+    const dgm = parseDgm(readCorpus('syn_path.dgm'));
     expect(dgm.header.groupings).toEqual([]);
     expect(dgm.header.allVariables).toEqual(['m1', 'd1', 'd2', 'k1', 'k2', 'k3']);
     const paths = dgm.estimates.filter((e) => e.code === 1).map((e) => `${e.from}->${e.to}`);
@@ -713,7 +711,7 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
 // syn_cint.dgm: the syn_sem model and data, run with `OUTPUT: CINTERVAL`
 // (Mplus 8.11), which adds the 95% limits to every numeric row.
 describe('parseDgm - rows with confidence limits (CINTERVAL rows were dropped)', () => {
-  const read = (name: string) => parseDgm(readFileSync(join(DGM_DIR, name), 'utf8')).estimates;
+  const read = (name: string) => parseDgm(readCorpus(name)).estimates;
 
   it('reads the same estimates as the run without CINTERVAL, plus the limits', () => {
     const cint = read('syn_cint.dgm');
