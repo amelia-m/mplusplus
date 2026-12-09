@@ -18,7 +18,8 @@
  * - This tab writes and deletes only its own slot, except the cleanup:
  *   on start, closed tabs' slots beyond the `MAX_SLOTS` most recent are
  *   deleted, and when storage refuses a save, closed tabs' slots are
- *   deleted oldest first to make room. Both ask the lock API which tabs
+ *   deleted oldest first to make room. Closed tabs' unreadable slots
+ *   (malformed, or from another version) go in both. Both ask the lock API which tabs
  *   are open at that moment, and delete nothing when it cannot tell. The
  *   Open recent menu's remove button (`remove`) follows the same rule, for
  *   one closed tab's slot at a time.
@@ -27,6 +28,7 @@ import {
   clearSession,
   LEGACY_KEY,
   listSlots,
+  listUnreadableSlots,
   sameSaveState,
   saveSession,
   slotKey,
@@ -165,9 +167,11 @@ export class AutosaveController {
     if (!open) return 'refused';
     const key = slotKey(this.tabId);
     const json = JSON.stringify(this.toSession(input));
-    const closed = listSlots(this.deps.storage)
-      .reverse()
-      .filter((s) => isClosed(s, open, this.tabId!));
+    // Closed tabs' unreadable slots go first (nothing can restore them),
+    // then readable ones, oldest first.
+    const closed = [...listUnreadableSlots(this.deps.storage), ...listSlots(this.deps.storage).reverse()].filter((s) =>
+      isClosed(s, open, this.tabId!),
+    );
     // Delete tentatively: if even all of them do not make room, put them
     // back, so a save that cannot fit costs no one their diagram.
     const removed: Array<[string, string]> = [];
@@ -284,7 +288,10 @@ export class AutosaveController {
     );
   }
 
-  /** Keep this tab's slot, open tabs' slots and the `MAX_SLOTS` most recent others; delete the rest. */
+  /**
+   * Keep this tab's slot, open tabs' slots and the `MAX_SLOTS` most recent
+   * others; delete the rest, and every closed tab's unreadable slot.
+   */
   private evict(open: Set<string>): void {
     let kept = 0;
     for (const s of listSlots(this.deps.storage)) {
@@ -292,10 +299,13 @@ export class AutosaveController {
       if (kept < MAX_SLOTS) kept++;
       else clearSession(this.deps.storage, s.key);
     }
+    for (const s of listUnreadableSlots(this.deps.storage)) {
+      if (isClosed(s, open, this.tabId!)) clearSession(this.deps.storage, s.key);
+    }
   }
 }
 
 /** True for a slot no open tab owns: the legacy shared slot, or one whose tab is not in `open` and is not `me`. */
-function isClosed(s: StoredSlot, open: Set<string>, me: string): boolean {
+function isClosed(s: Pick<StoredSlot, 'tabId'>, open: Set<string>, me: string): boolean {
   return s.tabId !== me && (s.tabId === null || !open.has(s.tabId));
 }

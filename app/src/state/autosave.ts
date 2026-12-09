@@ -199,6 +199,35 @@ export interface StoredSlot {
  * per-tab slots and the legacy shared one. Unreadable ones are skipped.
  */
 export function listSlots(storage: SessionStorage): StoredSlot[] {
+  const slots: StoredSlot[] = [];
+  for (const key of slotKeys(storage)) {
+    const session = loadSession(storage, key);
+    if (session) slots.push({ key, tabId: key === LEGACY_KEY ? null : key.slice(SLOT_PREFIX.length), session });
+  }
+  return slots.sort((a, b) => b.session.savedAt.localeCompare(a.session.savedAt));
+}
+
+/**
+ * The per-tab slots in `storage` that hold no readable session (malformed,
+ * or saved by another version of the app), with the tab that owns each.
+ * `listSlots` skips them, so without this they would never be cleaned up.
+ */
+export function listUnreadableSlots(storage: SessionStorage): Array<{ key: string; tabId: string }> {
+  const unreadable = (key: string): boolean => {
+    try {
+      const raw = storage.getItem(key);
+      return raw !== null && readSession(raw) === null;
+    } catch {
+      return false; // storage that cannot be read now is not known to be unreadable
+    }
+  };
+  return slotKeys(storage)
+    .filter((key) => key !== LEGACY_KEY && unreadable(key))
+    .map((key) => ({ key, tabId: key.slice(SLOT_PREFIX.length) }));
+}
+
+/** The keys of every autosave slot in `storage`: the per-tab slots and the legacy shared one. */
+function slotKeys(storage: SessionStorage): string[] {
   const keys: string[] = [];
   try {
     for (let i = 0; i < storage.length; i++) {
@@ -208,12 +237,7 @@ export function listSlots(storage: SessionStorage): StoredSlot[] {
   } catch {
     return [];
   }
-  const slots: StoredSlot[] = [];
-  for (const key of keys) {
-    const session = loadSession(storage, key);
-    if (session) slots.push({ key, tabId: key === LEGACY_KEY ? null : key.slice(SLOT_PREFIX.length), session });
-  }
-  return slots.sort((a, b) => b.session.savedAt.localeCompare(a.session.savedAt));
+  return keys;
 }
 
 export interface RestoredSession {
