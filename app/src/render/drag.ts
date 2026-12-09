@@ -172,8 +172,7 @@ function onDrag(event: NodeDragEvent): void {
       if (!now || !dragShouldMove(clientOf(s.press), clientOf(now), false)) return;
       const { positions } = useStore.getState();
       for (const nid of s.ids) {
-        const p = positions[nid];
-        if (p) s.starts.set(nid, p);
+        if (Object.hasOwn(positions, nid)) s.starts.set(nid, positions[nid]);
       }
       origin = toContainer(s.press, s.container);
       s.pointerStart = origin;

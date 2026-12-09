@@ -6,7 +6,13 @@
 import { useStore } from '../state/store.js';
 import type { Point } from '../layout/index.js';
 import type { GroupSelection } from './svg.js';
-import { exceedsClickThreshold, nodePointerSelection, type SelectionChange } from './interaction.js';
+import {
+  exceedsClickThreshold,
+  marqueeHits,
+  marqueeSelection,
+  nodePointerSelection,
+  type SelectionChange,
+} from './interaction.js';
 
 export interface SelectionWiring {
   /**
@@ -14,6 +20,12 @@ export interface SelectionWiring {
    * second finger turned the touch into a pinch or pan (`render/zoom.ts`).
    */
   cancelMarquee(): void;
+  /**
+   * Forget a node press in progress, so its release changes no selection: a
+   * second finger turned the touch into a pinch (`render/zoom.ts`), and the
+   * first finger's lift is not a click on the node.
+   */
+  cancelNodePress(): void;
   destroy(): void;
 }
 
@@ -184,13 +196,19 @@ export function wireSelection(
     if (marqueeStart && event.pointerId === marqueePointer) endMarquee();
   };
 
+  // A box whose pointer never comes up (capture lost to another element or
+  // the browser, or the window losing focus mid-drag) ends the same way,
+  // instead of staying drawn and following the next press. After a normal
+  // release the box has already ended, so `lostpointercapture` finds none.
+  const onLostPointerCapture = onPointerCancel;
+  const onWindowBlur = () => {
+    if (marqueeStart) endMarquee();
+  };
+
   const onPointerUp = (event: PointerEvent) => {
     if (!marqueeStart || event.pointerId !== marqueePointer) return;
+    const start = marqueeStart;
     const end = clientToSvg(svg, event.clientX, event.clientY);
-    const x1 = Math.min(marqueeStart.x, end.x);
-    const y1 = Math.min(marqueeStart.y, end.y);
-    const x2 = Math.max(marqueeStart.x, end.x);
-    const y2 = Math.max(marqueeStart.y, end.y);
     const moved =
       didMarquee || exceedsClickThreshold(marqueeClientStart, { x: event.clientX, y: event.clientY });
     endMarquee();
@@ -204,18 +222,8 @@ export function wireSelection(
       return;
     }
 
-    const positions = useStore.getState().positions;
-    const hits = new Set<string>();
-    for (const [id, p] of Object.entries(positions)) {
-      const cx = p.x + p.width / 2;
-      const cy = p.y + p.height / 2;
-      if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) hits.add(id);
-    }
-    if (marqueeShift) {
-      for (const id of useStore.getState().selection) hits.add(id);
-    }
-    useStore.getState().setSelection(hits);
-    if (!marqueeShift) useStore.getState().clearEdgeSelection();
+    const { positions, selection } = useStore.getState();
+    applyNodeChange(marqueeSelection(marqueeHits(positions, start, end), selection, marqueeShift));
     redraw();
   };
 
@@ -223,6 +231,8 @@ export function wireSelection(
   svg.addEventListener('pointermove', onPointerMove as EventListener);
   svg.addEventListener('pointerup', onPointerUp as EventListener);
   svg.addEventListener('pointercancel', onPointerCancel as EventListener);
+  svg.addEventListener('lostpointercapture', onLostPointerCapture as EventListener);
+  window.addEventListener('blur', onWindowBlur);
   window.addEventListener('pointermove', onWindowPointerMove);
   window.addEventListener('pointerup', onWindowPointerUp);
   window.addEventListener('pointercancel', onWindowPointerCancel);
@@ -231,11 +241,16 @@ export function wireSelection(
     cancelMarquee() {
       if (marqueeStart) endMarquee();
     },
+    cancelNodePress() {
+      nodePress = null;
+    },
     destroy() {
       svg.removeEventListener('pointerdown', onPointerDown as EventListener);
       svg.removeEventListener('pointermove', onPointerMove as EventListener);
       svg.removeEventListener('pointerup', onPointerUp as EventListener);
       svg.removeEventListener('pointercancel', onPointerCancel as EventListener);
+      svg.removeEventListener('lostpointercapture', onLostPointerCapture as EventListener);
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('pointermove', onWindowPointerMove);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerCancel);

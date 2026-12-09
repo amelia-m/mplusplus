@@ -52,21 +52,23 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
     return btn;
   };
 
+  // Align, distribute and arrange wait out a drag or scrub in progress, and say so.
+  const waitForGesture = (what: string): void => hooks.onMessage(`Finish the drag first, then ${what}.`);
   const align = (mode: AlignMode) => () => {
-    alignSelected(mode);
-    hooks.onRedraw();
+    if (alignSelected(mode)) hooks.onRedraw();
+    else waitForGesture('align');
   };
   const arrange = (op: TransformOp) => () => {
     if (arrangeSelected(op)) hooks.onRedraw();
-    else hooks.onMessage('Finish the drag first, then rotate or flip.');
+    else waitForGesture('rotate or flip');
   };
   const titled = (btn: HTMLButtonElement, title: string): HTMLButtonElement => {
     btn.title = title;
     return btn;
   };
   const distribute = (mode: DistributeMode) => () => {
-    distributeSelected(mode);
-    hooks.onRedraw();
+    if (distributeSelected(mode)) hooks.onRedraw();
+    else waitForGesture('distribute');
   };
 
   const group = (title: string, ...children: HTMLElement[]): HTMLDivElement => {

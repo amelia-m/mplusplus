@@ -129,8 +129,8 @@ app.innerHTML = `
       <ul id="demo-list"></ul>
     </details>
   </div>
-  <div id="toast"></div>
-  <div id="notice" class="notice" hidden>
+  <div id="toast" role="status"></div>
+  <div id="notice" class="notice" role="status" hidden>
     <span id="notice-text"></span>
     <button type="button" id="notice-open" class="btn" hidden>Open</button>
     <button type="button" id="notice-discard" class="btn">Discard</button>
@@ -234,10 +234,11 @@ mountInspector(inspectorHost, redraw);
 const selection = wireSelection(svg, marqueeG, redraw);
 wireZoom(svg, view, {
   apply: (vb) => svg.setAttribute('viewBox', formatViewBox(vb)),
-  // Two fingers pan and zoom: a selection box or node drag stops. Positions
+  // Two fingers pan and zoom: a selection box, node press or node drag stops. Positions
   // a drag already wrote stay, and are drawn, so nothing needs redrawing.
   stopOneFingerGestures: () => {
     selection.cancelMarquee();
+    selection.cancelNodePress();
     cancelNodeDrag();
   },
 });
@@ -634,6 +635,8 @@ async function openDiagram(
 
 let toastTimer: number | undefined;
 function toast(msg: string, error = false): void {
+  // An error interrupts a screen reader; any other message waits its turn.
+  toastHost.setAttribute('role', error ? 'alert' : 'status');
   toastHost.textContent = msg;
   toastHost.className = error ? 'toast error' : 'toast';
   toastHost.style.display = 'block';

@@ -4,6 +4,8 @@ import {
   dragStartAction,
   exceedsClickThreshold,
   groupDragPositions,
+  marqueeHits,
+  marqueeSelection,
   nodePointerSelection,
 } from './interaction.js';
 
@@ -124,5 +126,34 @@ describe('dragStartAction (R3, R4)', () => {
     expect(dragStartAction(4, 5)).toBe('ignore');
     expect(dragStartAction(4, 'mouse')).toBe('ignore');
     expect(dragStartAction('mouse', 0)).toBe('ignore');
+  });
+});
+
+describe('marqueeHits', () => {
+  // Centers: a (50, 25), b (150, 25), c (100, 100).
+  const positions = {
+    a: { x: 0, y: 0, width: 100, height: 50 },
+    b: { x: 100, y: 0, width: 100, height: 50 },
+    c: { x: 90, y: 90, width: 20, height: 20 },
+  };
+  it('catches the nodes whose center is inside the box, dragged in any direction', () => {
+    expect([...marqueeHits(positions, { x: 0, y: 0 }, { x: 120, y: 120 })].sort()).toEqual(['a', 'c']);
+    expect([...marqueeHits(positions, { x: 120, y: 120 }, { x: 0, y: 0 })].sort()).toEqual(['a', 'c']);
+  });
+  it('counts a center on the edge as inside, and a box that covers a node but not its center as a miss', () => {
+    expect([...marqueeHits(positions, { x: 150, y: 25 }, { x: 300, y: 300 })]).toEqual(['b']);
+    expect([...marqueeHits(positions, { x: 0, y: 0 }, { x: 40, y: 40 })]).toEqual([]);
+  });
+});
+
+describe('marqueeSelection', () => {
+  it('replaces the node selection and clears edges without Shift', () => {
+    expect(marqueeSelection(new Set(['a']), new Set(['x']), false)).toEqual({ nodes: new Set(['a']), clearEdges: true });
+  });
+  it('adds to the node selection and keeps edges with Shift', () => {
+    expect(marqueeSelection(new Set(['a']), new Set(['x']), true)).toEqual({
+      nodes: new Set(['x', 'a']),
+      clearEdges: false,
+    });
   });
 });
