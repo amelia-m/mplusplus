@@ -141,30 +141,30 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
       continue;
     }
 
-    // "GROUP <name>" headers in multi-group output reset the group state.
-    if (/^Group\s+\S+/i.test(trimmed)) {
-      groupName = null;
-      pendingBlock = null;
-      continue;
-    }
-
     // Detect the form `<NAME>` immediately followed (next non-blank line) by
     // `BY`/`ON`/`WITH`. That happens when the indicator label is on its own
     // line in fixed-format output. We also accept `<NAME> BY` on a single line.
     const tokens = trimmed.split(/\s+/);
 
+    // "GROUP <name>" headers in multi-group output reset the group state.
+    if (isGroupHeader(tokens)) {
+      groupName = null;
+      pendingBlock = null;
+      continue;
+    }
+
     // Single-token line that is an identifier - could be a group name (F1)
     // or a variance-style variable. Look ahead for BY/ON/WITH.
     if (tokens.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[0])) {
-      const next = lines.slice(i + 1).find((l) => l.trim().length > 0);
-      const nextTrim = next?.trim() ?? '';
+      // The next non-blank line, found without copying the rest of the lines.
+      let next = i + 1;
+      while (next < lines.length && lines[next].trim().length === 0) next++;
+      const nextTrim = lines[next]?.trim() ?? '';
       const blockMatch = BLOCK_KEYWORDS.find((b) => b.keyword.test(nextTrim));
       if (blockMatch) {
         groupName = tokens[0];
         pendingBlock = blockMatch.block;
-        // skip to the keyword line
-        while (i + 1 < lines.length && lines[i + 1].trim() !== nextTrim) i++;
-        i++; // consume the keyword line
+        i = next; // consume the keyword line
         continue;
       }
       // Else ignore - likely a stray title row.
@@ -214,6 +214,19 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
   }
 
   return rows;
+}
+
+/**
+ * A multiple-group header, `Group <label>`: exactly two tokens, the first
+ * `Group`. A variable named GROUP is not one: its data row has four numbers
+ * after the name, and its own block line (`GROUP    ON`) names an operator.
+ */
+function isGroupHeader(tokens: string[]): boolean {
+  return (
+    tokens.length === 2 &&
+    /^Group$/i.test(tokens[0]) &&
+    !BLOCK_KEYWORDS.some((b) => b.keyword.test(tokens[1]))
+  );
 }
 
 interface DataRow {

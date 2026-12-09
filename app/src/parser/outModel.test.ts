@@ -206,6 +206,14 @@ describe('unsupportedOutReason: refusals', () => {
     expect(unsupportedOutReason(sample.replace(/^MODEL RESULTS$/m, ''))).toBe('no-results');
   });
 
+  it('checks a .out with a long run of blank lines in linear time (`^\\s*` with the m flag was quadratic)', () => {
+    const text = `Mplus\n${'\n'.repeat(60000)}end`;
+    const t0 = performance.now();
+    expect(unsupportedOutReason(text)).toBe('abnormal');
+    // About 0 ms with `[ \t]*`; seconds per check with `^\s*`.
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
   it('throws the message from outToDgm, for a restore', () => {
     expect(() => outToDgm(fixture('syn_cat.out'))).toThrow(OUT_REFUSAL_MESSAGES.categorical);
   });

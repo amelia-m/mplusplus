@@ -114,7 +114,12 @@ export interface DgmFile {
   origin?: 'out';
 }
 
-const INPUT_END_RE = /^\s*INPUT_END\s*$/m;
+/**
+ * The `INPUT_END` line. Its indentation is `[ \t]*`, not `\s*`: with the `m`
+ * flag, `^\s*` retries from every line of a blank run and takes quadratic
+ * time on a long one.
+ */
+const INPUT_END_RE = /^[ \t]*INPUT_END\s*$/m;
 
 /**
  * Regex source for the separator between an Mplus option name and its value.
@@ -227,7 +232,7 @@ function parseNamesList(text: string, re: RegExp): string[] {
   return m[1]
     .split(/[\s,]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .filter((s) => s.length > 0 && !hasOverlongName(s));
 }
 
 /**
@@ -275,11 +280,17 @@ function commandBody(text: string, headerRe: RegExp): string | null {
   return next ? rest.slice(0, next.index) : rest;
 }
 
+/**
+ * An operator a MODEL statement is split at. PWITH pairs its two lists and
+ * becomes WITH statements in `parseModelBlock`.
+ */
+type SplitOp = ModelOp | 'PWITH';
+
 /** A MODEL statement split at its operator, before list ranges are expanded. */
 interface SplitStmt {
   raw: string;
-  /** `null` for a statement without BY / ON / WITH (a variance pin such as `f@1`). */
-  op: ModelOp | null;
+  /** `null` for a statement without BY / ON / PWITH / WITH (a variance pin such as `f@1`). */
+  op: SplitOp | null;
   lhs: ModelTerm[];
   rhs: ModelTerm[];
 }
@@ -300,7 +311,8 @@ function parseModelBlock(text: string, observedOrder: string[]): ModelStmt[] {
     .split(';')
     .map((s) => spreadLabelLists(s).replace(/\s+/g, ' ').trim())
     .filter((s) => s.length > 0)
-    .map(splitStatement);
+    .map(splitStatement)
+    .filter((s): s is SplitStmt => s !== null);
 
   // Latents are ordered by their BY statements, wherever a range naming
   // them appears (User's Guide v8, ch. 17 p. 731), so collect them first.
@@ -324,6 +336,15 @@ function parseModelBlock(text: string, observedOrder: string[]): ModelStmt[] {
     // A range may stand on either side of ON and WITH but only on the right
     // of BY (ch. 17 p. 731): the left of BY is the one latent it defines.
     const rhs = assignLabelLists(expandTerms(s.rhs, resolve));
+    if (s.op === 'PWITH') {
+      // `a b PWITH c d` pairs the lists in order: `a WITH c`, `b WITH d`.
+      // Lists of different lengths cannot be paired, so the statement is
+      // dropped (provisional, review of 2026-12-08).
+      const lhs = expandTerms(s.lhs, resolve);
+      if (lhs.length !== rhs.length) continue;
+      lhs.forEach((l, k) => out.push({ raw: s.raw, op: 'WITH', lhs: l.name, rhs: [rhs[k]] }));
+      continue;
+    }
     if (s.op === 'BY') {
       out.push({ raw: s.raw, op: s.op, lhs: s.lhs[0]?.name ?? '', rhs });
     } else {
@@ -365,7 +386,7 @@ function spreadLabelLists(statement: string): string {
       const list = `(${m[1]})`;
       const before = line.slice(0, m.index);
       // Only the parameters after an operator on the same line take labels.
-      const op = /(^|\s)(BY|ON|WITH)(\s|$)/i.exec(before);
+      const op = /(^|\s)(BY|ON|PWITH|WITH)(\s|$)/i.exec(before);
       const head = op ? before.slice(0, op.index + op[0].length) : '';
       // One parameter per entry: a modifier written apart from its name
       // (`y2 @ 1`, `y2 * 0.8`, `y2 @1`) stays with it, so the list lands
@@ -421,22 +442,30 @@ function labelsAcrossLhs(rhs: ModelTerm[], lhsCount: number): string[] | null {
   return labels && labels.length === lhsCount ? labels : null;
 }
 
-/** Split one flattened MODEL statement at its BY / ON / WITH operator. */
-function splitStatement(flat: string): SplitStmt {
-  // Detect operator. Match BY / ON / WITH as whole words, case-insensitive.
-  const opMatch = /\s(BY|ON|WITH)\s/i.exec(' ' + flat + ' ');
+/**
+ * Split one flattened MODEL statement at its BY / ON / PWITH / WITH
+ * operator, or null when the statement is dropped:
+ * - an operator with no variable on one side (`f BY;`, `ON x;`) is not a
+ *   statement Mplus could run;
+ * - a random slope (`s | y ON x`) or a latent interaction (`int | f1 XWITH
+ *   f2`) defines a variable the diagram cannot draw yet, so the statement
+ *   makes no edges or nodes (provisional, review of 2026-12-08).
+ */
+function splitStatement(flat: string): SplitStmt | null {
+  if (flat.includes('|') || /(^|\s)XWITH(\s|$)/i.test(flat)) return null;
+  // Detect the first operator, a whole word in any case. The padding lets it
+  // stand first or last, and the split uses the same match.
+  const padded = ` ${flat} `;
+  const opMatch = /\s(BY|ON|PWITH|WITH)\s/i.exec(padded);
   if (!opMatch) return { raw: flat, op: null, lhs: [], rhs: [] };
 
-  const op = opMatch[1].toUpperCase() as ModelOp;
-  // Split exactly once on the operator with surrounding spaces.
-  const opRe = new RegExp(`\\s${op}\\s`, 'i');
-  const idx = flat.search(opRe);
-  const lhsPart = flat.slice(0, idx).trim();
-  const rhsPart = flat.slice(idx).replace(opRe, '').trim();
-
+  const op = opMatch[1].toUpperCase() as SplitOp;
   // Mplus allows multiple LHS for ON/WITH (e.g. `x1 x2 ON f`).
   // For BY there is exactly one latent.
-  return { raw: flat, op, lhs: parseTermList(lhsPart), rhs: parseTermList(rhsPart) };
+  const lhs = parseTermList(padded.slice(0, opMatch.index));
+  const rhs = parseTermList(padded.slice(opMatch.index + opMatch[0].length));
+  if (lhs.length === 0 || rhs.length === 0) return null;
+  return { raw: flat, op, lhs, rhs };
 }
 
 /**
@@ -448,6 +477,7 @@ function splitStatement(flat: string): SplitStmt {
  * (`y2@ 1`, `y2 * 0.8`) is that modifier's value. Mplus variable names start
  * with a letter, so a number token is never a variable: one with no
  * modifier waiting for it (`y2* (lab) 0.8`) is dropped, not made a term.
+ * So is a name longer than `MAX_NAME_LENGTH`, with its modifiers.
  */
 function parseTermList(s: string): ModelTerm[] {
   const tokens = tokenizeTerms(s);
@@ -478,6 +508,12 @@ function parseTermList(s: string): ModelTerm[] {
     }
     if (!name) {
       pending = current ? applyModifiers(current, modifiers) : null;
+      continue;
+    }
+    if (hasOverlongName(name)) {
+      // Not a name: dropped, and its modifiers and label go with it.
+      current = null;
+      pending = null;
       continue;
     }
 
@@ -598,10 +634,33 @@ function parsePinStatement(s: string, resolve: RangeResolver): ModelTerm[] {
 // range, which Mplus 8.11 rejects, or a span from an observed variable to a
 // latent, which the Guide does not describe) is kept as written.
 
-const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+ * The longest identifier read as a name. Mplus names are far shorter; the
+ * cap keeps a malformed file from producing huge names. A longer one is not
+ * a name: its list entry or term is dropped (`hasOverlongName`).
+ */
+const MAX_NAME_LENGTH = 100;
+
+/**
+ * The most names one generated range (`y1-y10001`) may span, beyond the
+ * first. A wider range is not generated and is kept as written, so a typo
+ * such as `y1-y999999999` cannot hang the page.
+ */
+const MAX_RANGE_SPAN = 10_000;
+
+const NAME_SRC = `[A-Za-z_][A-Za-z0-9_]{0,${MAX_NAME_LENGTH - 1}}`;
+
+const IDENT_RE = new RegExp(`^${NAME_SRC}$`);
 
 /** `first-last`: two names joined by a hyphen, with no spaces. */
-const RANGE_RE = /^([A-Za-z_][A-Za-z0-9_]*)-([A-Za-z_][A-Za-z0-9_]*)$/;
+const RANGE_RE = new RegExp(`^(${NAME_SRC})-(${NAME_SRC})$`);
+
+const OVERLONG_NAME_RE = new RegExp(`[A-Za-z0-9_]{${MAX_NAME_LENGTH + 1}}`);
+
+/** True when `token` holds a run of identifier characters longer than `MAX_NAME_LENGTH`. */
+function hasOverlongName(token: string): boolean {
+  return OVERLONG_NAME_RE.test(token);
+}
 
 /** The names a list range `first-last` denotes, or `null` if it cannot be resolved. */
 type RangeResolver = (first: string, last: string) => string[] | null;
@@ -656,7 +715,8 @@ function generateNamesList(tokens: string[]): string[] {
  * The names a NAMES range generates (User's Guide v8, ch. 15 p. 597):
  * `y1-y5` gives y1 to y5, `itema-itemd` gives itema to itemd. Numbers keep
  * the width of the first one (`k08-k10` gives k08 k09 k10; Mplus 8.11
- * probe). `null` when the two names do not share a stem or run backwards.
+ * probe). `null` when the two names do not share a stem, run backwards or
+ * span more than `MAX_RANGE_SPAN`.
  */
 function generateNames(first: string, last: string): string[] | null {
   const numbered = /^(.*?)(\d+)$/;
@@ -665,9 +725,12 @@ function generateNames(first: string, last: string): string[] | null {
   if (a && b) {
     const from = Number(a[2]);
     const to = Number(b[2]);
-    if (a[1].toLowerCase() !== b[1].toLowerCase() || from > to) return null;
+    // A suffix past 2^53 is rounded by Number(), and `n++` then leaves it
+    // unchanged, so such a range is not generated.
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to)) return null;
+    if (a[1].toLowerCase() !== b[1].toLowerCase() || from > to || to - from > MAX_RANGE_SPAN) return null;
     const out: string[] = [];
-    for (let n = from; n <= to; n++) out.push(a[1] + String(n).padStart(a[2].length, '0'));
+    for (let i = 0; i <= to - from; i++) out.push(a[1] + String(from + i).padStart(a[2].length, '0'));
     return out;
   }
   // Lettered: same stem, a single final letter that runs forwards.

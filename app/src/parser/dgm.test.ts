@@ -201,6 +201,22 @@ describe('parseDgm - published model with confidence limits (dc_tol_sem.dgm)', (
   });
 });
 
+describe('parseDgm - INPUT_END search', () => {
+  it('rejects a file with a long run of blank lines and no INPUT_END in linear time (`^\\s*` with the m flag was quadratic)', () => {
+    const text = `TITLE: t\n${'\n'.repeat(60000)}MODEL: f BY y1;`;
+    const t0 = performance.now();
+    expect(() => parseDgm(text)).toThrow('Missing INPUT_END');
+    // About 0 ms with `[ \t]*`; seconds with `^\s*`.
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('still finds an indented INPUT_END after blank lines', () => {
+    const dgm = parseDgm(synthDgm('VARIABLE: NAMES = y1 y2 y3;\nMODEL:\nf BY y1 y2 y3;\n\n\n').replace('INPUT_END', '  INPUT_END'));
+    expect(dgm.modelStatements.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+    expect(dgm.header.allVariables).toEqual(['y1', 'y2', 'y3', 'f']);
+  });
+});
+
 /** Minimal synthetic .dgm: one latent `f` measured by y1..y3. */
 function synthDgm(input: string, rows: string[] = []): string {
   return [
@@ -495,6 +511,11 @@ describe('parseDgm - MODEL block ends at the next section header (F1.3)', () => 
     expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
   });
 
+  it('drops a statement with no variable on one side of its operator (`g BY;` made a phantom indicator `Y`)', () => {
+    const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ng BY;\ny1 ON;\nON y2;\ny3 WITH 1;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+  });
+
   it('rejects standalone pins whose name is not an identifier (`y1-y9@1;`, `[y1@0];`)', () => {
     // y9 is not a variable, so `y1-y9` is not a list Mplus could expand.
     const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ny1-y9@1;\n[y1@0];');
@@ -586,6 +607,51 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
     expect(dgm.variables).toEqual(
       ['y1', 'y2', 'y3', 'k08', 'k09', 'k10', 'itema', 'itemb', 'itemc'],
     );
+  });
+
+  it('keeps a NAMES range spanning more than 10,000 names as written (`y1-y999999999` hung the page)', () => {
+    expect(parse('NAMES = y1-y20000 x;', 'f BY x;').variables).toEqual(['y1-y20000', 'x']);
+    expect(parse('NAMES = y1-y10001;', 'f BY y1;').variables).toHaveLength(10001);
+  });
+
+  it('keeps a NAMES range with 20-digit suffixes as written (Number() rounding made the loop endless)', () => {
+    const range = 'y10000000000000000000-y10000000000000000005';
+    expect(parse(`NAMES = ${range} x;`, 'f BY x;').variables).toEqual([range, 'x']);
+  });
+
+  it('drops a name longer than 100 characters from NAMES and from a term list (unbounded identifiers)', () => {
+    const ok = 'a'.repeat(100);
+    const long = 'b'.repeat(101);
+    const dgm = parse(`NAMES = y1 ${ok} ${long} y2;`, `f BY y1 ${long}@1 (lab) ${ok} y2;`);
+    expect(dgm.variables).toEqual(['y1', ok, 'y2']);
+    const by = dgm.modelStatements.find((s) => s.op === 'BY')!;
+    expect(by.rhs.map((t) => [t.name, t.fixed, t.constraint])).toEqual([
+      ['y1', null, null],
+      [ok, null, null],
+      ['y2', null, null],
+    ]);
+  });
+
+  it('pairs PWITH lists in order into WITH statements (PWITH was dropped)', () => {
+    const variable = 'NAMES = y1-y6;';
+    const pairs = (model: string) =>
+      statements(variable, model).map((s) => [s.op, s.lhs, s.rhs[0].name, s.rhs[0].constraint]);
+    expect(pairs('y1-y3 PWITH y4-y6;')).toEqual([
+      ['WITH', 'y1', 'y4', null],
+      ['WITH', 'y2', 'y5', null],
+      ['WITH', 'y3', 'y6', null],
+    ]);
+    expect(pairs('y1 y2 PWITH y4 y5 (c1-c2);')).toEqual([
+      ['WITH', 'y1', 'y4', 'c1'],
+      ['WITH', 'y2', 'y5', 'c2'],
+    ]);
+    // Lists of different lengths cannot be paired.
+    expect(pairs('y1 y2 PWITH y4;')).toEqual([]);
+  });
+
+  it('drops random slope and XWITH statements (`s | y ON x` made a node named `|`)', () => {
+    const stmts = statements('NAMES = y1 y2 y3;', 'f BY y1 y2;\ns | y3 ON y1;\nint | f XWITH y3;\ng XWITH f;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2']);
   });
 
   it('expands USEVARIABLES ranges by NAMES position', () => {

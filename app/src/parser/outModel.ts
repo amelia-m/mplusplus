@@ -52,34 +52,36 @@ export const OUT_REFUSAL_MESSAGES: Record<OutRefusal, string> = {
 /**
  * Checks in order, each a line Mplus prints (seen in Mplus 8.11 output: the
  * synthetic fixtures and the local User's Guide outputs, 2026-11-04). The
- * first that matches decides.
+ * first that matches decides. Leading indentation is `[ \t]*`, not `\s*`:
+ * with the `m` flag, `^\s*` retries from every line of a blank run and
+ * takes quadratic time on a long one.
  */
 const REFUSAL_CHECKS: { reason: OutRefusal; test: (text: string) => boolean }[] = [
-  { reason: 'montecarlo', test: (t) => /^\s*Number of replications\b/im.test(t) },
+  { reason: 'montecarlo', test: (t) => /^[ \t]*Number of replications\b/im.test(t) },
   {
     reason: 'groups',
     test: (t) => {
-      const m = /^\s*Number of groups\s+(\d+)\s*$/im.exec(t);
+      const m = /^[ \t]*Number of groups\s+(\d+)\s*$/im.exec(t);
       return m !== null && Number(m[1]) > 1;
     },
   },
   {
     reason: 'classes',
-    test: (t) => /^\s*Categorical latent variables\s*$/im.test(t) || /^\s*Latent Class\b/m.test(t),
+    test: (t) => /^[ \t]*Categorical latent variables\s*$/im.test(t) || /^[ \t]*Latent Class\b/m.test(t),
   },
-  { reason: 'levels', test: (t) => /^\s*(?:Within|Between) Level\s*$/m.test(t) },
+  { reason: 'levels', test: (t) => /^[ \t]*(?:Within|Between) Level\s*$/m.test(t) },
   {
     reason: 'bayes',
-    test: (t) => /^\s*Estimator\s+BAYES\s*$/im.test(t) || /^\s*Posterior\s+One-Tailed\b/m.test(t),
+    test: (t) => /^[ \t]*Estimator\s+BAYES\s*$/im.test(t) || /^[ \t]*Posterior\s+One-Tailed\b/m.test(t),
   },
   {
     reason: 'categorical',
     test: (t) =>
-      /^\s*Thresholds\s*$/m.test(t) ||
-      /^\s*(?:Binary and ordered categorical|Unordered categorical|Count|Censored)\b/m.test(t),
+      /^[ \t]*Thresholds\s*$/m.test(t) ||
+      /^[ \t]*(?:Binary and ordered categorical|Unordered categorical|Count|Censored)\b/m.test(t),
   },
   { reason: 'abnormal', test: (t) => !/THE MODEL ESTIMATION TERMINATED NORMALLY/.test(t) },
-  { reason: 'no-results', test: (t) => !/^\s*MODEL RESULTS\s*$/m.test(t) },
+  { reason: 'no-results', test: (t) => !/^[ \t]*MODEL RESULTS\s*$/m.test(t) },
 ];
 
 /**
