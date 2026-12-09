@@ -120,6 +120,31 @@ Candidates and licences are in `_scratch/research/2026-10-16-public-mplus-models
 - [ ] **For agent-config: install `pypdf` in machine setup (Amelia, 2026-11-02).** Agents reading local PDFs need it: this machine had neither `pypdf` nor `pdftoppm`, so the Read tool could not open PDFs and a rough standard-library extractor gave pages out of order. Add `python -m pip install --user pypdf` to agent-config's machine setup.
 - [x] **Covariance values, and `999.000` with them (found 2026-11-02).** Done 2026-11-04 on `feat/covariance-labels`: a `999.000` estimate attaches no value (the COVAR edge itself is still synthesized; that is the open "Exogenous covariances become COVAR edges" item), and a `999.000` SE alone is kept as no SE. Original note: A `.dgm` has code 2 rows with `999.000` for exogenous pairs Mplus does not estimate (`syn_path`: k1, k2, k3), and Mplus draws those curves with no value. Checked in `model/graph.ts`: the app stores no covariance values at all (only codes 1 and 11 attach), so nothing shows 999 today. When covariance values are added, skip 999 rows as `attachResiduals` does.
 
+## Whole-project review 2026-12-08: provisional decisions and open items
+
+Nine read-only reviewers covered parser, model and layout, drawing and export, interaction, state and autosave, UI and entry, tests, docs, and security; their reports are in `_scratch/review-2026-12-08/` (local).
+Amelia, 2026-12-08: "dispatch agents to work on anything you can do without further input. for outstanding items that are questions, if there is a strong recommendation or an easy revert, log those decisions and dispatch agents to do a first pass and I'll confirm later".
+So each decision below is provisional: an agent took the recommended answer, and the first pass is on the local branch `fix/review-2026-12-08`, not pushed.
+Tick one when Amelia confirms it, or say which to undo.
+
+- [ ] **Confirm: significance follows the coefficient mode.** `isSignificant` took its t-statistic from the unstandardized estimate even in STDYX mode, so a STDYX label could be styled by the unstandardized test, and an edge with a usable STDYX estimate but no unstandardized SE came out indeterminate. Taken: the active mode's estimate only, `null` when that mode has none.
+- [ ] **Confirm: Distribute spaces node centers, not left or top edges.** Its comment said centers; the code spaced edges, which differs once boxes differ in size. Taken: centers.
+- [ ] **Confirm: Align and Distribute wait while a drag is in progress,** as Arrange already does, with the same "finish the drag first" message.
+- [ ] **Confirm: Scale by |coef| is capped at 12 px.** An unstandardized coefficient of 40 drew a 121 px line. Taken: a 12 px cap on the scaled width (the alternative was scaling by the STDYX value only).
+- [ ] **Confirm: restoring a saved session drops malformed fields instead of trusting them.** A field of the wrong type, or a `null` that JSON made from a NaN, went straight into the store. Taken: each field must be a plain object, `global` keeps a default where a saved value's type differs, and a bad field is dropped without failing the restore.
+- [ ] **Confirm: unreadable closed-tab autosave slots are deleted by eviction and when making room.** They were skipped and never freed, so the first change to the saved format would orphan every old slot. Never one of an open tab or this tab.
+- [ ] **Confirm: `PWITH` is read as pairwise `WITH`, and statements with `|` (random slopes, `XWITH`) are dropped.** `PWITH` was ignored and `s | y ON x` could make a node named `|`. The diagram of a random-slope or latent-interaction model still lacks those parts (open: how to draw them).
+- [ ] **Confirm: the sem layout repeats the clearing of skipped columns until nothing moves** (with an overall cap), so lowering a later column cannot put a box back across an earlier path.
+- [ ] **Confirm: a meta Content-Security-Policy in `index.html`.** GitHub Pages cannot send headers, so the policy has to be a meta tag; the first pass is checked from the dev server, the built preview and `file://`.
+- [ ] **Confirm: the Pages workflow's actions are pinned to commit SHAs, with Dependabot for `github-actions` keeping them current.**
+- [ ] **Confirm: CHANGELOG gets a "Since the history reset" section** listing the user-visible features after 2026-10-16, kept current from now on (the alternative was renaming it and pointing to git and TODO.md).
+- [ ] **Confirm: the Deploy target item is ticked** (the workflow is on `main` and Pages deploys from Actions per the project profile, 2026-11-03).
+- [ ] **Decide: test the `main.ts` load queue by extracting it into a module with injected install, layout and autosave functions?** The ordering rules (a `.out` attaching to whichever diagram is open, a restore giving way to a newer load) have no tests, because `main.ts` cannot be imported under Vitest. Recommended: extract a small `LoadCoordinator` and test it with fakes; not started, since it reworks the entry point.
+- [ ] **Check against a real Mplus run: are rows after `MODEL RESULTS` read under a stale block?** A reviewer assumed, without seeing an output, that New/Additional Parameters and indirect-effect sections sit inside MODEL RESULTS, so their rows would be keyed under the last ON or BY block and overwrite an edge's p-value. Running a model with `MODEL CONSTRAINT: NEW(...)` and `MODEL INDIRECT` and comparing parsed rows with the output would settle it.
+- [ ] **Left as is, low priority: a reloading tab's slot can be evicted by another tab starting within the 500 ms lock wait** when more than 5 closed slots exist; and `startFresh` keeps the old tab id's lock until reload, so that failed slot reads as open. Recommended: no change unless seen.
+- [ ] **Left as is: the public Pages URL in this file's Repository section.** The repository and the site are public; recommended to keep it.
+- [ ] **Not checked by any reviewer:** whether the file input inside the clickable drop zone opens one file dialog or two in each browser; real touch hardware for the pinch and marquee fixes; color contrast in the dark theme.
+
 ## Branch review 2026-10-22: lower-priority findings
 
 The ten most severe findings of the adversarial `/code-review` of `fix/review-findings-2026-10-17` were reported separately; these are the rest.
