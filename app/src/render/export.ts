@@ -12,7 +12,7 @@
  */
 import { version as packageVersion } from '../../package.json';
 import { DEFAULT_VIEWBOX, formatViewBox, placeCaption, widenToFit, type ViewBox } from '../ui/viewBox.js';
-import type { DisplayNamePair } from './styles.js';
+import { stripXmlIllegal, type DisplayNamePair } from './styles.js';
 
 /** The app's version, from `package.json` at build time. */
 export const APP_VERSION: string = packageVersion;
@@ -153,8 +153,13 @@ export function provenanceLines(record: ProvenanceRecord): string[] {
   return lines;
 }
 
+/**
+ * `text` as XML character data or an attribute value: markup characters
+ * escaped, and characters XML 1.0 does not allow (which no escape can
+ * carry) dropped.
+ */
 export function escapeXml(text: string): string {
-  return text
+  return stripXmlIllegal(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

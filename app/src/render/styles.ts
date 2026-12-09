@@ -217,9 +217,24 @@ export function effectiveNodeStyle(
 
 // ---- display names (aliases) ----
 
-/** The text drawn for a node: its display name, else Mplus's name. */
+/**
+ * Characters XML 1.0 does not allow: C0 controls other than tab, line feed
+ * and carriage return, lone surrogates, U+FFFE and U+FFFF. An SVG holding
+ * one is not well-formed and will not open.
+ */
+const XML_ILLEGAL = /[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu;
+
+/** `text` without the characters XML 1.0 does not allow. */
+export function stripXmlIllegal(text: string): string {
+  return text.replace(XML_ILLEGAL, '');
+}
+
+/**
+ * The text drawn for a node: its display name, else Mplus's name, without
+ * characters XML does not allow, so the exported SVG stays well-formed.
+ */
 export function nodeLabelText(node: Pick<GraphNode, 'label'>, style: Pick<NodeStyle, 'displayName'>): string {
-  return style.displayName ?? node.label;
+  return stripXmlIllegal(style.displayName ?? node.label);
 }
 
 /**
@@ -240,7 +255,8 @@ export interface DisplayNamePair {
 }
 
 /**
- * The variables drawn under a name other than Mplus's, in graph order; a
+ * The variables drawn under a name other than Mplus's, in graph order, as
+ * drawn (`nodeLabelText`: characters XML does not allow are stripped); a
  * stored name equal to Mplus's (which `displayNamePatch` never stores) is
  * left out too.
  */
@@ -250,8 +266,11 @@ export function displayNamePairs(
 ): DisplayNamePair[] {
   const pairs: DisplayNamePair[] = [];
   for (const n of nodes) {
-    const name = ownEntry(nodeStyles, n.id)?.displayName;
-    if (name != null && name !== n.label) pairs.push({ displayName: name, mplusName: n.label });
+    const stored = ownEntry(nodeStyles, n.id)?.displayName;
+    if (stored == null) continue;
+    const name = stripXmlIllegal(stored);
+    const mplusName = stripXmlIllegal(n.label);
+    if (name !== mplusName) pairs.push({ displayName: name, mplusName });
   }
   return pairs;
 }

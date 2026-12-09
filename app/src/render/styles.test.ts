@@ -75,3 +75,14 @@ describe('magnitude scaling cap (bug: a coefficient of 40 drew a 121 px edge)', 
     expect(deriveEdgeBase({ ...g, baseEdgeWidth: 20 }, sig(1)).strokeWidth).toBe(20);
   });
 });
+
+describe('display names drop characters XML does not allow (bug: they broke the SVG export)', () => {
+  it('draws the name without them', () => {
+    expect(nodeLabelText(node('x', 'X'), { displayName: 'An\u0000xi\u001bety' })).toBe('Anxiety');
+  });
+
+  it('lists the name without them, and a name that is Mplus\'s once stripped not at all', () => {
+    const styles = { a: { displayName: 'Be\u0007ta' }, b: { displayName: 'B\u0002' } };
+    expect(displayNamePairs([node('a', 'A'), node('b', 'B')], styles)).toEqual([{ displayName: 'Beta', mplusName: 'A' }]);
+  });
+});
