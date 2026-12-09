@@ -604,6 +604,24 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
     );
   });
 
+  it('keeps a NAMES range spanning more than 10,000 names as written (`y1-y999999999` hung the page)', () => {
+    expect(parse('NAMES = y1-y20000 x;', 'f BY x;').variables).toEqual(['y1-y20000', 'x']);
+    expect(parse('NAMES = y1-y10001;', 'f BY y1;').variables).toHaveLength(10001);
+  });
+
+  it('drops a name longer than 100 characters from NAMES and from a term list (unbounded identifiers)', () => {
+    const ok = 'a'.repeat(100);
+    const long = 'b'.repeat(101);
+    const dgm = parse(`NAMES = y1 ${ok} ${long} y2;`, `f BY y1 ${long}@1 (lab) ${ok} y2;`);
+    expect(dgm.variables).toEqual(['y1', ok, 'y2']);
+    const by = dgm.modelStatements.find((s) => s.op === 'BY')!;
+    expect(by.rhs.map((t) => [t.name, t.fixed, t.constraint])).toEqual([
+      ['y1', null, null],
+      [ok, null, null],
+      ['y2', null, null],
+    ]);
+  });
+
   it('expands USEVARIABLES ranges by NAMES position', () => {
     const dgm = parse('NAMES = y1 y2 y3 x1 e1;\nUSEVARIABLES = y2-x1;', 'f BY y2;');
     expect(dgm.useVar).toEqual(['y2', 'y3', 'x1']);

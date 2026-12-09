@@ -232,7 +232,7 @@ function parseNamesList(text: string, re: RegExp): string[] {
   return m[1]
     .split(/[\s,]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .filter((s) => s.length > 0 && !hasOverlongName(s));
 }
 
 /**
@@ -453,6 +453,7 @@ function splitStatement(flat: string): SplitStmt {
  * (`y2@ 1`, `y2 * 0.8`) is that modifier's value. Mplus variable names start
  * with a letter, so a number token is never a variable: one with no
  * modifier waiting for it (`y2* (lab) 0.8`) is dropped, not made a term.
+ * So is a name longer than `MAX_NAME_LENGTH`, with its modifiers.
  */
 function parseTermList(s: string): ModelTerm[] {
   const tokens = tokenizeTerms(s);
@@ -483,6 +484,12 @@ function parseTermList(s: string): ModelTerm[] {
     }
     if (!name) {
       pending = current ? applyModifiers(current, modifiers) : null;
+      continue;
+    }
+    if (hasOverlongName(name)) {
+      // Not a name: dropped, and its modifiers and label go with it.
+      current = null;
+      pending = null;
       continue;
     }
 
@@ -603,10 +610,33 @@ function parsePinStatement(s: string, resolve: RangeResolver): ModelTerm[] {
 // range, which Mplus 8.11 rejects, or a span from an observed variable to a
 // latent, which the Guide does not describe) is kept as written.
 
-const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+ * The longest identifier read as a name. Mplus names are far shorter; the
+ * cap keeps a malformed file from producing huge names. A longer one is not
+ * a name: its list entry or term is dropped (`hasOverlongName`).
+ */
+const MAX_NAME_LENGTH = 100;
+
+/**
+ * The most names one generated range (`y1-y10001`) may span, beyond the
+ * first. A wider range is not generated and is kept as written, so a typo
+ * such as `y1-y999999999` cannot hang the page.
+ */
+const MAX_RANGE_SPAN = 10_000;
+
+const NAME_SRC = `[A-Za-z_][A-Za-z0-9_]{0,${MAX_NAME_LENGTH - 1}}`;
+
+const IDENT_RE = new RegExp(`^${NAME_SRC}$`);
 
 /** `first-last`: two names joined by a hyphen, with no spaces. */
-const RANGE_RE = /^([A-Za-z_][A-Za-z0-9_]*)-([A-Za-z_][A-Za-z0-9_]*)$/;
+const RANGE_RE = new RegExp(`^(${NAME_SRC})-(${NAME_SRC})$`);
+
+const OVERLONG_NAME_RE = new RegExp(`[A-Za-z0-9_]{${MAX_NAME_LENGTH + 1}}`);
+
+/** True when `token` holds a run of identifier characters longer than `MAX_NAME_LENGTH`. */
+function hasOverlongName(token: string): boolean {
+  return OVERLONG_NAME_RE.test(token);
+}
 
 /** The names a list range `first-last` denotes, or `null` if it cannot be resolved. */
 type RangeResolver = (first: string, last: string) => string[] | null;
@@ -661,7 +691,8 @@ function generateNamesList(tokens: string[]): string[] {
  * The names a NAMES range generates (User's Guide v8, ch. 15 p. 597):
  * `y1-y5` gives y1 to y5, `itema-itemd` gives itema to itemd. Numbers keep
  * the width of the first one (`k08-k10` gives k08 k09 k10; Mplus 8.11
- * probe). `null` when the two names do not share a stem or run backwards.
+ * probe). `null` when the two names do not share a stem, run backwards or
+ * span more than `MAX_RANGE_SPAN`.
  */
 function generateNames(first: string, last: string): string[] | null {
   const numbered = /^(.*?)(\d+)$/;
@@ -670,7 +701,7 @@ function generateNames(first: string, last: string): string[] | null {
   if (a && b) {
     const from = Number(a[2]);
     const to = Number(b[2]);
-    if (a[1].toLowerCase() !== b[1].toLowerCase() || from > to) return null;
+    if (a[1].toLowerCase() !== b[1].toLowerCase() || from > to || to - from > MAX_RANGE_SPAN) return null;
     const out: string[] = [];
     for (let n = from; n <= to; n++) out.push(a[1] + String(n).padStart(a[2].length, '0'));
     return out;
