@@ -84,7 +84,11 @@ const MOVE_COST = 0.01;
 /** Cost per pixel of path running through a residual value's box. */
 const SEGMENT_COST = 10;
 
-/** Width of `text` at `fontSize`, estimated at 0.62 of the size per character, as `curveLabelHalfWidth` does. */
+/**
+ * Width of `text` at `fontSize`, estimated at 0.62 of the size per
+ * character: the one estimate the label pass, the view fit's covariance
+ * labels (`curveLabelHalfWidth`) and the export's provenance block share.
+ */
 export function estimateTextWidth(text: string, fontSize: number): number {
   return text.length * 0.62 * fontSize;
 }
