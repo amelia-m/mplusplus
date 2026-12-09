@@ -139,8 +139,12 @@ export function placeSem(graph: ModelGraph, w: number, h: number): LayoutResult 
  * A path that skips a column must not run behind a box in it: move that
  * column down, a half box at a time, until the path clears it, as Mplus
  * lowers `fb` in `syn_sem` so the path `fa -> fc` passes above. Columns are
- * moved left to right, each once its own crossings are cleared; the steps
- * are capped so a crowded model still finishes.
+ * moved left to right, each until its own crossings are cleared. Lowering
+ * a later column moves the ends of paths that skip earlier ones, which can
+ * put such a path back behind a box already cleared, so the left-to-right
+ * pass repeats until nothing moves. The steps per column and the passes
+ * (one more than the number of columns) are capped so a crowded model
+ * still finishes; at the cap the positions reached are kept.
  */
 function clearSkippedColumns(graph: ModelGraph, columnNodes: NodeLayout[][], h: number): void {
   const column = new Map<string, number>();
@@ -152,17 +156,23 @@ function clearSkippedColumns(graph: ModelGraph, columnNodes: NodeLayout[][], h: 
     const [a, b] = [column.get(e.from), column.get(e.to)];
     return a !== undefined && b !== undefined && Math.abs(a - b) > 1;
   });
-  for (let c = 1; c < columnNodes.length - 1; c++) {
-    const crossed = (): boolean =>
-      skipping.some((e) => {
-        const [a, b] = [column.get(e.from)!, column.get(e.to)!];
-        if (Math.min(a, b) >= c || Math.max(a, b) <= c) return false;
-        const [p, q] = [mid(at.get(e.from)!), mid(at.get(e.to)!)];
-        return columnNodes[c].some((n) => segmentCrossesBox(p, q, n));
-      });
-    for (let step = 0; step < 40 && crossed(); step++) {
-      for (const n of columnNodes[c]) n.y += h / 2;
+  const crossed = (c: number): boolean =>
+    skipping.some((e) => {
+      const [a, b] = [column.get(e.from)!, column.get(e.to)!];
+      if (Math.min(a, b) >= c || Math.max(a, b) <= c) return false;
+      const [p, q] = [mid(at.get(e.from)!), mid(at.get(e.to)!)];
+      return columnNodes[c].some((n) => segmentCrossesBox(p, q, n));
+    });
+  const maxPasses = columnNodes.length + 1;
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let moved = false;
+    for (let c = 1; c < columnNodes.length - 1; c++) {
+      for (let step = 0; step < 40 && crossed(c); step++) {
+        for (const n of columnNodes[c]) n.y += h / 2;
+        moved = true;
+      }
     }
+    if (!moved) return;
   }
 }
 
