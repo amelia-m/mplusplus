@@ -31,6 +31,12 @@ describe('groupDragPositions (Y3)', () => {
     expect(out.a).toEqual({ x: 110, y: 185, width: 120, height: 56 });
     expect(out.b).toEqual({ x: 410, y: 35, width: 120, height: 56 });
   });
+
+  it('keeps a node named __proto__ as an own key (assignment set the prototype and lost the node)', () => {
+    const out = groupDragPositions(new Map([['__proto__', { x: 0, y: 0, width: 10, height: 10 }]]), { x: 0, y: 0 }, { x: 5, y: 0 });
+    expect(Object.keys(out)).toEqual(['__proto__']);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+  });
 });
 
 describe('exceedsClickThreshold', () => {

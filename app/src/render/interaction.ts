@@ -56,11 +56,10 @@ export function groupDragPositions(
 ): Record<string, Box> {
   const dx = pointer.x - pointerStart.x;
   const dy = pointer.y - pointerStart.y;
-  const out: Record<string, Box> = {};
-  for (const [id, s] of start) {
-    out[id] = { x: s.x + dx, y: s.y + dy, width: s.width, height: s.height };
-  }
-  return out;
+  // fromEntries, not `out[id] =`: an id of `__proto__` must stay an own key.
+  return Object.fromEntries(
+    [...start].map(([id, s]) => [id, { x: s.x + dx, y: s.y + dy, width: s.width, height: s.height }]),
+  );
 }
 
 export interface SelectionChange {

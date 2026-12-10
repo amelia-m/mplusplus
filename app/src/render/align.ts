@@ -8,6 +8,7 @@
  */
 import { isGestureActive } from '../state/gesture.js';
 import { useStore, type NodePosition } from '../state/store.js';
+import { setOwn } from '../state/valueEqual.js';
 
 export type AlignMode = 'left' | 'right' | 'top' | 'bottom' | 'centerX' | 'centerY';
 export type DistributeMode = 'horizontal' | 'vertical';
@@ -46,7 +47,8 @@ function moves(cur: number, next: number): boolean {
 
 /** `updates` with `it` moved to `x` / `y`, when that is a move. */
 function place(updates: Record<string, NodePosition>, it: AlignItem, x: number, y: number): void {
-  if (moves(it.p.x, x) || moves(it.p.y, y)) updates[it.id] = { ...it.p, x, y };
+  // setOwn, not `updates[id] =`: an id of `__proto__` would set the prototype.
+  if (moves(it.p.x, x) || moves(it.p.y, y)) setOwn(updates, it.id, { ...it.p, x, y });
 }
 
 /**

@@ -141,9 +141,6 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
       continue;
     }
 
-    // Detect the form `<NAME>` immediately followed (next non-blank line) by
-    // `BY`/`ON`/`WITH`. That happens when the indicator label is on its own
-    // line in fixed-format output. We also accept `<NAME> BY` on a single line.
     const tokens = trimmed.split(/\s+/);
 
     // "GROUP <name>" headers in multi-group output reset the group state.
@@ -153,8 +150,11 @@ function parseSection(lines: string[], section: 'unstd' | 'stdyx'): OutRow[] {
       continue;
     }
 
-    // Single-token line that is an identifier - could be a group name (F1)
-    // or a variance-style variable. Look ahead for BY/ON/WITH.
+    // Detect the form `<NAME>` immediately followed (next non-blank line) by
+    // `BY`/`ON`/`WITH`. That happens when the indicator label is on its own
+    // line in fixed-format output. We also accept `<NAME> BY` on a single line.
+    // A single-token line that is an identifier could be a group name (F1)
+    // or a variance-style variable: look ahead for BY/ON/WITH.
     if (tokens.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[0])) {
       // The next non-blank line, found without copying the rest of the lines.
       let next = i + 1;

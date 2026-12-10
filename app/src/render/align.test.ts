@@ -45,6 +45,12 @@ describe('alignUpdates', () => {
   it('moves nothing for fewer than 2 nodes', () => {
     expect(alignUpdates(items({ a: box(10, 0, 120, 56) }), 'left')).toEqual({});
   });
+
+  it('returns a node named __proto__ as an own key (assignment set the prototype and lost it)', () => {
+    const updates = alignUpdates([{ id: 'a', p: box(10, 0, 120, 56) }, { id: '__proto__', p: box(40, 100, 60, 80) }], 'left');
+    expect(Object.keys(updates)).toEqual(['__proto__']);
+    expect(Object.getPrototypeOf(updates)).toBe(Object.prototype);
+  });
 });
 
 describe('distributeUpdates', () => {
