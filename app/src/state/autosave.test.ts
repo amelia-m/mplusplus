@@ -190,6 +190,22 @@ describe('autosave', () => {
     });
   });
 
+  it('drops saved values that drawing would throw on (a numeric displayName crashed nodeLabelText, decimals 1000 crashed toFixed)', () => {
+    const damaged = {
+      ...session(),
+      slice: {
+        ...session().slice,
+        nodeStyles: { fa: { displayName: 5 }, fb: { displayName: 'Factor B', fill: '#ffffff' } },
+        edgeStyles: { 'BY:fa->a1': { decimals: 1000, stroke: '#000000' }, 'BY:fa->a2': { decimals: null } },
+        global: { ...DEFAULT_GLOBAL_STYLE, decimals: 1000, coefMode: 'xyz', alpha: 0.5, pSource: 'out', showSE: false },
+      },
+    };
+    const r = restoreSession(readSession(JSON.stringify(damaged))!, 'sem');
+    expect(r.slice.nodeStyles).toEqual({ fb: { displayName: 'Factor B', fill: '#ffffff' } });
+    expect(r.slice.edgeStyles).toEqual({ 'BY:fa->a1': { stroke: '#000000' }, 'BY:fa->a2': { decimals: null } });
+    expect(r.slice.global).toEqual({ ...DEFAULT_GLOBAL_STYLE, showSE: false });
+  });
+
   it('keeps a saved diagram whose slice is missing, with an empty slice (the whole session was unreadable)', () => {
     const read = readSession(JSON.stringify({ ...session(), slice: null }));
     expect(read?.dgmText).toBe(text);

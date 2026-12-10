@@ -106,12 +106,48 @@ function keepEntries<T>(v: unknown, keep: (entry: unknown) => boolean): Record<s
 
 const pValueOrNull = (p: unknown): boolean => p === null || typeof p === 'number';
 
+/** A decimals count the panels accept (0 to 6): `toFixed` throws far outside it. */
+const isDecimals = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
+
+/** The values a `global` field may take, for the fields whose type alone allows invalid ones. */
+const GLOBAL_ALLOWED: Partial<Record<keyof GlobalStyle, (v: unknown) => boolean>> = {
+  decimals: isDecimals,
+  coefMode: (v) => v === 'unstd' || v === 'stdyx',
+  alpha: (v) => v === 0.05 || v === 0.01,
+  pSource: (v) => v === 'auto' || v === 'tstat' || v === 'pvalue',
+};
+
+/**
+ * A saved style override with the fields drawing code would throw on dropped:
+ * a `displayName` that is not a string (it is stripped with string methods)
+ * and a `decimals` that is neither null nor an allowed count.
+ */
+function cleanStyle(e: Record<string, unknown>): Record<string, unknown> {
+  const bad = (k: string, v: unknown): boolean =>
+    (k === 'displayName' && typeof v !== 'string') || (k === 'decimals' && v !== null && !isDecimals(v));
+  return Object.fromEntries(Object.entries(e).filter(([k, v]) => !bad(k, v)));
+}
+
+/**
+ * The style overrides in `v` that are plain objects, each cleaned by
+ * `cleanStyle`; one left empty is dropped, as the store never keeps an
+ * empty override.
+ */
+function keepStyles<T>(v: unknown): Record<string, T> {
+  const kept = keepEntries<Record<string, unknown>>(v, isPlainObject);
+  const cleaned = Object.entries(kept).map(([id, e]) => [id, cleanStyle(e)] as const);
+  return Object.fromEntries(cleaned.filter(([, e]) => Object.keys(e).length > 0)) as Record<string, T>;
+}
+
 /**
  * A saved slice with every field checked: a field that is missing or not a
- * plain object becomes empty, an entry of the wrong shape is dropped, and a
- * `global` field whose saved type differs from its default's (or a number
- * that is not finite) keeps the default, as do global fields added since
- * the save. Never throws, so a damaged field cannot cost the diagram.
+ * plain object becomes empty, an entry of the wrong shape is dropped, a
+ * style field drawing would throw on is dropped (`cleanStyle`; other style
+ * fields are checked only for being in a plain object), and a `global`
+ * field whose saved type differs from its default's, a number that is not
+ * finite, or a value outside `GLOBAL_ALLOWED` keeps the default, as do
+ * global fields added since the save. Never throws, so a damaged field
+ * cannot cost the diagram.
  */
 export function sanitizeSlice(raw: unknown): HistorySlice {
   const s = isPlainObject(raw) ? raw : {};
@@ -122,12 +158,13 @@ export function sanitizeSlice(raw: unknown): HistorySlice {
     const v = savedGlobal[k];
     const d = DEFAULT_GLOBAL_STYLE[k];
     if (typeof v !== typeof d || (typeof v === 'number' && !Number.isFinite(v))) continue;
+    if (GLOBAL_ALLOWED[k] && !GLOBAL_ALLOWED[k](v)) continue;
     (global as unknown as Record<string, unknown>)[k] = v;
   }
   return {
     positions: keepEntries(s.positions, isPlainObject),
-    edgeStyles: keepEntries(s.edgeStyles, isPlainObject),
-    nodeStyles: keepEntries(s.nodeStyles, isPlainObject),
+    edgeStyles: keepStyles(s.edgeStyles),
+    nodeStyles: keepStyles(s.nodeStyles),
     global,
     pValues: keepEntries(s.pValues, (e) => isPlainObject(e) && pValueOrNull(e.unstd) && pValueOrNull(e.stdyx)),
     residualSides: keepEntries(s.residualSides, (e) => SIDES.has(e)),
