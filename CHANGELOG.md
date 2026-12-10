@@ -20,7 +20,7 @@ Keep this section current as features land.
 - **Weights:** a WEIGHT variable gets no box, and a weighted model gets a caption naming its weight options (2026-11-02).
 - **A `.out` on its own** opens as a diagram for single-group models with continuous outcomes, and other kinds are refused with a named reason (2026-11-04).
 - **A `.out` dropped onto a diagram** says in the notice bar what it attached, and warns on a partial match or a different TITLE (2026-11-04).
-- **Demo examples** on the start screen open synthetic fixtures (2026-11-04); opening one with a click and no download links is on the review branch of 2026-12-09, not yet on `main`.
+- **Demo examples** on the start screen open synthetic fixtures (2026-11-04); since 2026-12-09 a click opens one, with no download links.
 
 ### Layout and drawing
 
