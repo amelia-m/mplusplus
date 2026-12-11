@@ -13,11 +13,6 @@ on:
 permissions:
   contents: read
 
-# Each action is pinned to the commit its version tag pointed to when it was
-# pinned (read with git ls-remote https://github.com/<owner>/<repo>
-# refs/tags/<tag>, 2026-12-10), the same commits pages.yml uses. Update the
-# SHA and the comment together.
-
 # A newer push to the same pull request cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
@@ -30,6 +25,10 @@ jobs:
     defaults:
       run:
         working-directory: app
+    # Each action is pinned to the commit its version tag pointed to when it
+    # was pinned (read with git ls-remote https://github.com/<owner>/<repo>
+    # refs/tags/<tag>, 2026-12-10), so a moved tag cannot change what runs.
+    # Update the SHA and the comment together.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
