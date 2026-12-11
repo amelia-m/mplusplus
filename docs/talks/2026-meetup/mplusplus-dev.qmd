@@ -111,5 +111,5 @@ As of 2026-11-10.
 - Code: <https://github.com/amelia-m/mplusplus>
 
 ::: {.smaller}
-This presentation was drafted in part with Claude Code (Anthropic) from the project's git history and documentation; the author reviewed and revised it and takes responsibility for its content.
+This presentation was generated with Claude Code (Anthropic) from the project's git history and documentation.
 :::
