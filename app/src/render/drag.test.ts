@@ -292,3 +292,22 @@ describe('cancelNodeDrag (F2.1)', () => {
     expect(isGestureActive()).toBe(false);
   });
 });
+
+describe('a drag interrupted by pointercancel or window blur', () => {
+  it.each(['pointercancel', 'blur'])('%s ends the gesture with one undo entry, and later moves move nothing', (type) => {
+    wireNodeDrag(group, redraw);
+    touch(node, 'touchstart', 6, 100, 100);
+    touch(node, 'touchmove', 6, 110, 100); // crosses the threshold
+    touch(node, 'touchmove', 6, 130, 100);
+    expect(isGestureActive()).toBe(true);
+
+    view.dispatchEvent(new Event(type));
+    expect(isGestureActive()).toBe(false);
+    expect(temporal.getState().pastStates.length).toBe(1);
+
+    touch(node, 'touchmove', 6, 170, 100);
+    expect(useStore.getState().positions.a.x).toBe(40);
+    touch(node, 'touchend', 6, 170, 100);
+    expect(temporal.getState().pastStates.length).toBe(1);
+  });
+});

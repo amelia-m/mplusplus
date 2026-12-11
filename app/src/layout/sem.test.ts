@@ -1,18 +1,48 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { parseDgm } from '../parser/dgm.js';
-import { buildGraph, type ModelGraph } from '../model/graph.js';
+import { buildGraph, type GraphNode, type ModelGraph } from '../model/graph.js';
 import { placeSem, segmentCrossesBox } from './sem.js';
 import { MIDDLE_COLUMN_RESIDUAL_SIDE } from './semColumns.js';
 import type { LayoutResult, NodeLayout } from './index.js';
+import { corpusFiles, readCorpus } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
-const load = (name: string): ModelGraph => buildGraph(parseDgm(readFileSync(join(DGM_DIR, name), 'utf8')));
+const fixtures = corpusFiles();
+const load = (name: string): ModelGraph => buildGraph(parseDgm(readCorpus(name)));
 const W = 120;
 const H = 56;
 const center = (n: NodeLayout) => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 });
+
+/**
+ * A hand-made graph of observed variables (`kind` overrides), with ON
+ * paths `from -> to`; Mplus's variable order is the order given.
+ */
+function graphOf(
+  nodes: Array<{ id: string; level: number | null; kind?: GraphNode['kind']; residual?: boolean }>,
+  paths: Array<[string, string]> = [],
+): ModelGraph {
+  const estimate = { value: 1, se: 0.1 };
+  return {
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      label: n.id,
+      kind: n.kind ?? 'observed',
+      level: n.level,
+      residual: n.residual ? { unstd: estimate, stdyx: null } : null,
+    })),
+    edges: paths.map(([from, to]) => ({
+      id: `ON:${from}->${to}`,
+      from,
+      to,
+      kind: 'ON',
+      free: false,
+      fixed: null,
+      constraint: null,
+      unstd: null,
+      stdyx: null,
+    })),
+    source: { header: { allVariables: nodes.map((n) => n.id) } } as ModelGraph['source'],
+  };
+}
 
 const overlaps = (a: NodeLayout, b: NodeLayout): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -64,6 +94,52 @@ describe('placeSem - corpus', () => {
       }
     });
   }
+});
+
+describe('placeSem - edge cases', () => {
+  it('lays out an empty graph as an empty, zero-size diagram', () => {
+    expect(placeSem(graphOf([]), W, H)).toEqual({ nodes: [], edges: [], residuals: [], width: 0, height: 0 });
+  });
+
+  it('puts a single node at the origin, the diagram its own size', () => {
+    expect(placeSem(graphOf([{ id: 'a', level: 0 }]), W, H)).toMatchObject({
+      nodes: [{ id: 'a', x: 0, y: 0, width: W, height: H }],
+      width: W,
+      height: H,
+    });
+  });
+
+  it('places a variable with no paths once, apart from the others, when the levels are missing', () => {
+    const g = graphOf(
+      [
+        { id: 'a', level: null },
+        { id: 'b', level: null },
+        { id: 'lone', level: null },
+      ],
+      [['a', 'b']],
+    );
+    const { nodes } = placeSem(g, W, H);
+    expect(nodes.map((n) => n.id).sort()).toEqual(['a', 'b', 'lone']);
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) expect(overlaps(nodes[i], nodes[j])).toBe(false);
+    }
+  });
+
+  it('draws an indicator-level variable no factor loads on in a column of its own, right of the rest, its residual pointing right', () => {
+    const g = graphOf(
+      [
+        { id: 'a', level: 0 },
+        { id: 'b', level: 1, residual: true },
+        { id: 'stray', level: -1, residual: true },
+      ],
+      [['a', 'b']],
+    );
+    const layout = placeSem(g, W, H);
+    const at = new Map(layout.nodes.map((n) => [n.id, n]));
+    expect(at.get('stray')).toBeDefined();
+    expect(at.get('stray')!.x).toBeGreaterThan(at.get('b')!.x + W);
+    expect(layout.residuals?.find((r) => r.id === 'stray')?.side).toBe('right');
+  });
 });
 
 describe('placeSem - indicator sides as Mplus draws them', () => {
@@ -169,6 +245,19 @@ describe('placeSem - paths and curves', () => {
     expect(covar).toBeDefined();
     const layout = placeSem(g, W, H).edges.find((e) => e.id === covar!.id)!;
     expect(layout.curve?.side).toBe('right');
+  });
+
+  it('clears a skipping path that lowering a later column put back behind a cleared box (one left-to-right pass left a -> c behind b)', () => {
+    // a, b, c, d in four columns; a -> c skips b's column and b -> d skips
+    // c's. Lowering c for b -> d drags a -> c back down across b.
+    const g = graphOf(
+      ['a', 'b', 'c', 'd'].map((id, level) => ({ id, level })),
+      [
+        ['a', 'c'],
+        ['b', 'd'],
+      ],
+    );
+    expect(pathsBehindBoxes(g, placeSem(g, W, H))).toEqual([]);
   });
 
   it('lays out a model with no levels without overlaps', () => {

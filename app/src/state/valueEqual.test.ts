@@ -34,6 +34,12 @@ describe('valueEqual', () => {
     expect(valueEqual(new Map(), {})).toBe(false);
     expect(valueEqual({}, Object.create(null))).toBe(false);
   });
+
+  it('compares own keys only (a residual side for a variable named constructor equalled no side)', () => {
+    expect(valueEqual({}, { constructor: 'left' })).toBe(false);
+    expect(valueEqual({ constructor: 'left' }, {})).toBe(false);
+    expect(valueEqual({ constructor: 'left' }, { constructor: 'left' })).toBe(true);
+  });
 });
 
 describe('mergeRecord', () => {

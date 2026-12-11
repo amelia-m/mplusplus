@@ -22,10 +22,19 @@ export type InspectorSource = Pick<
 
 const firstOf = (ids: ReadonlySet<string>): string | undefined => ids.values().next().value;
 
+/**
+ * `map[id]` when `map` has it as its own key, else undefined: a variable
+ * named like an `Object.prototype` member (`constructor`) with nothing stored
+ * must not read the inherited member.
+ */
+export function ownEntry<T>(map: Readonly<Record<string, T>>, id: string): T | undefined {
+  return Object.hasOwn(map, id) ? map[id] : undefined;
+}
+
 export function nodeInspectorStyle(s: InspectorSource): NodeStyle | null {
   const id = firstOf(s.selection);
   const node = id != null ? s.graph?.nodes.find((n) => n.id === id) : undefined;
-  return node ? effectiveNodeStyle(node, s.nodeStyles[node.id]) : null;
+  return node ? effectiveNodeStyle(node, ownEntry(s.nodeStyles, node.id)) : null;
 }
 
 /** What the inspector's Mplus name and Display name rows show. */
@@ -47,7 +56,7 @@ export function displayNameField(s: Pick<InspectorSource, 'graph' | 'selection' 
   return {
     id: node.id,
     mplusName: node.label,
-    value: s.nodeStyles[node.id]?.displayName ?? '',
+    value: ownEntry(s.nodeStyles, node.id)?.displayName ?? '',
     editable: s.selection.size === 1,
   };
 }
@@ -56,7 +65,7 @@ export function edgeInspectorStyle(s: InspectorSource): EdgeStyle | null {
   const id = firstOf(s.edgeSelection);
   const edge = id != null ? s.graph?.edges.find((e) => e.id === id) : undefined;
   if (!edge) return null;
-  return effectiveEdgeStyle(s.global, computeSignificanceInputs(edge, s), s.edgeStyles[edge.id]);
+  return effectiveEdgeStyle(s.global, computeSignificanceInputs(edge, s), ownEntry(s.edgeStyles, edge.id));
 }
 
 /**
@@ -85,9 +94,9 @@ export function residualSideChoice(
 ): ResidualSideChoice {
   if (ids.length === 0) return '';
   const layoutSide = new Map((s.layout?.residuals ?? []).map((r) => [r.id, r.side]));
-  const drawn = ids.map((id) => s.residualSides[id] ?? layoutSide.get(id));
+  const drawn = ids.map((id) => ownEntry(s.residualSides, id) ?? layoutSide.get(id));
   if (drawn.some((d) => d !== drawn[0])) return 'mixed';
-  const stored = ids.map((id): ResidualSideChoice => s.residualSides[id] ?? '');
+  const stored = ids.map((id): ResidualSideChoice => ownEntry(s.residualSides, id) ?? '');
   if (stored.every((c) => c === stored[0])) return stored[0];
   return drawn[0] ?? '';
 }

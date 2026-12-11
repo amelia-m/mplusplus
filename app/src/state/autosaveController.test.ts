@@ -183,6 +183,41 @@ describe('AutosaveController', () => {
     expect(names(b)).toEqual(['closed-new.dgm', 'mine.dgm', 'open.dgm']);
   });
 
+  it("deletes closed tabs' unreadable slots on start, never an open tab's (they were never cleaned up)", async () => {
+    const b = browser();
+    const open = await b.saving('open.dgm');
+    const closed = await b.saving('closed.dgm');
+    b.close(closed.controller.id!);
+    b.storage.items.set(slotKey(open.controller.id!), '{not json');
+    b.storage.items.set(slotKey(closed.controller.id!), '{not json');
+    const otherVersion = JSON.stringify({ ...toSession('v2.dgm', text, 'sem', layout, slice, new Date()), version: 2 });
+    b.storage.items.set(slotKey('gone'), otherVersion);
+    await b.tab().controller.start();
+    expect(b.storage.getItem(slotKey(open.controller.id!))).toBe('{not json');
+    expect(b.storage.getItem(slotKey(closed.controller.id!))).toBeNull();
+    expect(b.storage.getItem(slotKey('gone'))).toBeNull();
+  });
+
+  it("makes room by deleting a closed tab's unreadable slot before any readable one (it was never considered)", async () => {
+    const b = browser();
+    const closed = await b.saving('closed.dgm');
+    b.close(closed.controller.id!);
+    const me = b.tab();
+    await me.controller.start();
+    b.storage.items.set(slotKey('gone'), '{not json');
+    // Storage holds at most 2 slots; deleting one is enough.
+    const realSet = b.storage.setItem;
+    b.storage.setItem = (k, v) => {
+      if (!b.storage.items.has(k) && b.storage.items.size >= 2) throw new Error('QuotaExceededError');
+      realSet(k, v);
+    };
+    const s = input('mine.dgm');
+    expect(me.controller.save(s)).toBe('refused');
+    expect(await me.controller.makeRoomAndSave(s)).toBe('saved');
+    expect(b.storage.getItem(slotKey('gone'))).toBeNull();
+    expect(names(b)).toEqual(['closed.dgm', 'mine.dgm']);
+  });
+
   it("refuses a save rather than delete an open tab's slot to make room", async () => {
     const b = browser();
     const open = await b.saving('open.dgm');

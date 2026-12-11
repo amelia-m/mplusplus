@@ -12,8 +12,8 @@
 import { parseDgm } from '../parser/dgm.js';
 import { outToDgm } from '../parser/outModel.js';
 import { buildGraph, type ModelGraph } from '../model/graph.js';
-import type { LayoutResult, NodeLayout } from '../layout/index.js';
-import { DEFAULT_GLOBAL_STYLE } from '../render/styles.js';
+import type { LayoutResult, NodeLayout, Side } from '../layout/index.js';
+import { DEFAULT_GLOBAL_STYLE, type GlobalStyle } from '../render/styles.js';
 import { historyEqual, type HistorySlice } from './store.js';
 
 /** Key prefix of the per-tab slots; the tab's id follows it. */
@@ -83,11 +83,93 @@ export function readSession(raw: string | null): SavedSession | null {
     typeof s.engine === 'string' &&
     Array.isArray(s.layout?.nodes) &&
     Array.isArray(s.layout?.edges) &&
-    typeof s.slice === 'object' &&
-    s.slice !== null &&
     (s.tabId === undefined || typeof s.tabId === 'string') &&
     (s.sourceKind === undefined || s.sourceKind === 'dgm' || s.sourceKind === 'out');
-  return ok ? (s as SavedSession) : null;
+  // A slice field of the wrong shape costs only that field, not the diagram.
+  return ok ? ({ ...s, slice: sanitizeSlice(s.slice) } as SavedSession) : null;
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => {
+  if (typeof v !== 'object' || v === null) return false;
+  const proto = Object.getPrototypeOf(v) as unknown;
+  return proto === Object.prototype || proto === null;
+};
+
+const SIDES: ReadonlySet<unknown> = new Set<Side>(['left', 'right', 'top', 'bottom']);
+
+/** The entries of `v` that pass `keep`, or none when `v` is not a plain object. */
+function keepEntries<T>(v: unknown, keep: (entry: unknown) => boolean): Record<string, T> {
+  if (!isPlainObject(v)) return {};
+  // fromEntries keeps every key as an own key, `__proto__` included.
+  return Object.fromEntries(Object.entries(v).filter(([, e]) => keep(e))) as Record<string, T>;
+}
+
+const pValueOrNull = (p: unknown): boolean => p === null || typeof p === 'number';
+
+/** A decimals count the panels accept (0 to 6): `toFixed` throws far outside it. */
+const isDecimals = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
+
+/** The values a `global` field may take, for the fields whose type alone allows invalid ones. */
+const GLOBAL_ALLOWED: Partial<Record<keyof GlobalStyle, (v: unknown) => boolean>> = {
+  decimals: isDecimals,
+  coefMode: (v) => v === 'unstd' || v === 'stdyx',
+  alpha: (v) => v === 0.05 || v === 0.01,
+  pSource: (v) => v === 'auto' || v === 'tstat' || v === 'pvalue',
+};
+
+/**
+ * A saved style override with the fields drawing code would throw on dropped:
+ * a `displayName` that is not a string (it is stripped with string methods)
+ * and a `decimals` that is neither null nor an allowed count.
+ */
+function cleanStyle(e: Record<string, unknown>): Record<string, unknown> {
+  const bad = (k: string, v: unknown): boolean =>
+    (k === 'displayName' && typeof v !== 'string') || (k === 'decimals' && v !== null && !isDecimals(v));
+  return Object.fromEntries(Object.entries(e).filter(([k, v]) => !bad(k, v)));
+}
+
+/**
+ * The style overrides in `v` that are plain objects, each cleaned by
+ * `cleanStyle`; one left empty is dropped, as the store never keeps an
+ * empty override.
+ */
+function keepStyles<T>(v: unknown): Record<string, T> {
+  const kept = keepEntries<Record<string, unknown>>(v, isPlainObject);
+  const cleaned = Object.entries(kept).map(([id, e]) => [id, cleanStyle(e)] as const);
+  return Object.fromEntries(cleaned.filter(([, e]) => Object.keys(e).length > 0)) as Record<string, T>;
+}
+
+/**
+ * A saved slice with every field checked: a field that is missing or not a
+ * plain object becomes empty, an entry of the wrong shape is dropped, a
+ * style field drawing would throw on is dropped (`cleanStyle`; other style
+ * fields are checked only for being in a plain object), and a `global`
+ * field whose saved type differs from its default's, a number that is not
+ * finite, or a value outside `GLOBAL_ALLOWED` keeps the default, as do
+ * global fields added since the save. Never throws, so a damaged field
+ * cannot cost the diagram.
+ */
+export function sanitizeSlice(raw: unknown): HistorySlice {
+  const s = isPlainObject(raw) ? raw : {};
+  const savedGlobal = isPlainObject(s.global) ? s.global : {};
+  const global: GlobalStyle = { ...DEFAULT_GLOBAL_STYLE };
+  for (const k of Object.keys(DEFAULT_GLOBAL_STYLE) as Array<keyof GlobalStyle>) {
+    if (!Object.hasOwn(savedGlobal, k)) continue;
+    const v = savedGlobal[k];
+    const d = DEFAULT_GLOBAL_STYLE[k];
+    if (typeof v !== typeof d || (typeof v === 'number' && !Number.isFinite(v))) continue;
+    if (GLOBAL_ALLOWED[k] && !GLOBAL_ALLOWED[k](v)) continue;
+    (global as unknown as Record<string, unknown>)[k] = v;
+  }
+  return {
+    positions: keepEntries(s.positions, isPlainObject),
+    edgeStyles: keepStyles(s.edgeStyles),
+    nodeStyles: keepStyles(s.nodeStyles),
+    global,
+    pValues: keepEntries(s.pValues, (e) => isPlainObject(e) && pValueOrNull(e.unstd) && pValueOrNull(e.stdyx)),
+    residualSides: keepEntries(s.residualSides, (e) => SIDES.has(e)),
+    curveSides: keepEntries(s.curveSides, (e) => SIDES.has(e)),
+  };
 }
 
 /**
@@ -154,6 +236,35 @@ export interface StoredSlot {
  * per-tab slots and the legacy shared one. Unreadable ones are skipped.
  */
 export function listSlots(storage: SessionStorage): StoredSlot[] {
+  const slots: StoredSlot[] = [];
+  for (const key of slotKeys(storage)) {
+    const session = loadSession(storage, key);
+    if (session) slots.push({ key, tabId: key === LEGACY_KEY ? null : key.slice(SLOT_PREFIX.length), session });
+  }
+  return slots.sort((a, b) => b.session.savedAt.localeCompare(a.session.savedAt));
+}
+
+/**
+ * The per-tab slots in `storage` that hold no readable session (malformed,
+ * or saved by another version of the app), with the tab that owns each.
+ * `listSlots` skips them, so without this they would never be cleaned up.
+ */
+export function listUnreadableSlots(storage: SessionStorage): Array<{ key: string; tabId: string }> {
+  const unreadable = (key: string): boolean => {
+    try {
+      const raw = storage.getItem(key);
+      return raw !== null && readSession(raw) === null;
+    } catch {
+      return false; // storage that cannot be read now is not known to be unreadable
+    }
+  };
+  return slotKeys(storage)
+    .filter((key) => key !== LEGACY_KEY && unreadable(key))
+    .map((key) => ({ key, tabId: key.slice(SLOT_PREFIX.length) }));
+}
+
+/** The keys of every autosave slot in `storage`: the per-tab slots and the legacy shared one. */
+function slotKeys(storage: SessionStorage): string[] {
   const keys: string[] = [];
   try {
     for (let i = 0; i < storage.length; i++) {
@@ -163,12 +274,7 @@ export function listSlots(storage: SessionStorage): StoredSlot[] {
   } catch {
     return [];
   }
-  const slots: StoredSlot[] = [];
-  for (const key of keys) {
-    const session = loadSession(storage, key);
-    if (session) slots.push({ key, tabId: key === LEGACY_KEY ? null : key.slice(SLOT_PREFIX.length), session });
-  }
-  return slots.sort((a, b) => b.session.savedAt.localeCompare(a.session.savedAt));
+  return keys;
 }
 
 export interface RestoredSession {
@@ -235,7 +341,8 @@ export function layoutFitsGraph(layout: LayoutResult, graph: ModelGraph): boolea
 export function restoreSession(session: SavedSession, engine: string): RestoredSession {
   const source = session.sourceKind === 'out' ? outToDgm(session.dgmText) : parseDgm(session.dgmText);
   const graph = buildGraph(source);
-  const s = session.slice;
+  // Checked again here for a session that did not come through readSession.
+  const s = sanitizeSlice(session.slice);
   const sameEngine = session.engine === engine;
   const reuse = sameEngine && layoutFitsGraph(session.layout, graph);
   // Same engine but a layout that no longer fits (ids changed): keep the
@@ -246,7 +353,7 @@ export function restoreSession(session: SavedSession, engine: string): RestoredS
   // A broken box (JSON turns NaN into null) is dropped either way, so the
   // layout's box for that node shows instead.
   const kept = Object.fromEntries(
-    Object.entries(s.positions ?? {}).filter(([id, p]) => ids.has(id) && hasFiniteBox(p)),
+    Object.entries(s.positions).filter(([id, p]) => ids.has(id) && hasFiniteBox(p)),
   );
   return {
     graph,
@@ -259,14 +366,14 @@ export function restoreSession(session: SavedSession, engine: string): RestoredS
       ...(sameEngine
         ? {
             positions: kept,
-            residualSides: Object.fromEntries(Object.entries(s.residualSides ?? {}).filter(([id]) => ids.has(id))),
-            curveSides: Object.fromEntries(Object.entries(s.curveSides ?? {}).filter(([id]) => edgeIds.has(id))),
+            residualSides: Object.fromEntries(Object.entries(s.residualSides).filter(([id]) => ids.has(id))),
+            curveSides: Object.fromEntries(Object.entries(s.curveSides).filter(([id]) => edgeIds.has(id))),
           }
         : { residualSides: {}, curveSides: {} }),
-      edgeStyles: s.edgeStyles ?? {},
-      nodeStyles: s.nodeStyles ?? {},
-      global: { ...DEFAULT_GLOBAL_STYLE, ...(s.global ?? {}) },
-      pValues: s.pValues ?? {},
+      edgeStyles: s.edgeStyles,
+      nodeStyles: s.nodeStyles,
+      global: s.global,
+      pValues: s.pValues,
     },
   };
 }

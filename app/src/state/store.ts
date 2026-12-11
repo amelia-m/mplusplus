@@ -17,7 +17,7 @@ import {
   type GlobalStyle,
   type NodeStyleOverride,
 } from '../render/styles.js';
-import { mergeRecord, valueEqual } from './valueEqual.js';
+import { getOwn, mergeRecord, setOwn, valueEqual } from './valueEqual.js';
 
 export interface NodePosition {
   x: number;
@@ -156,17 +156,42 @@ function patchStyles<T extends object>(
   let next: Record<string, T> | null = null;
   for (const id of ids) {
     const has = Object.hasOwn(styles, id);
-    const merged = compactOverride({ ...(styles[id] ?? {}), ...patch } as T);
+    const merged = compactOverride({ ...(getOwn(styles, id) ?? {}), ...patch } as T);
     if (merged === null) {
       if (!has) continue;
       next ??= { ...styles };
       delete next[id];
     } else if (!has || !valueEqual(styles[id], merged)) {
       next ??= { ...styles };
-      next[id] = merged;
+      setOwn(next, id, merged);
     }
   }
   return next ?? styles;
+}
+
+/**
+ * The sparse side map `cur` with `updates` laid over it: a side equal to
+ * the layout's default (`defaults`) is removed rather than stored, and one
+ * equal to the stored side is left alone. Returns `cur` itself when nothing
+ * changes, so the action can skip the write.
+ */
+function overSides(
+  cur: Record<string, Side>,
+  updates: Record<string, Side>,
+  defaults: ReadonlyMap<string, Side>,
+): Record<string, Side> {
+  let next: Record<string, Side> | null = null;
+  for (const [id, side] of Object.entries(updates)) {
+    if (side === defaults.get(id)) {
+      if (!Object.hasOwn(cur, id)) continue;
+      next ??= { ...cur };
+      delete next[id];
+    } else if (getOwn(cur, id) !== side) {
+      next ??= { ...cur };
+      setOwn(next, id, side);
+    }
+  }
+  return next ?? cur;
 }
 
 export const useStore = create<AppState & AppActions>()(
@@ -187,10 +212,10 @@ export const useStore = create<AppState & AppActions>()(
       curveSides: {},
 
       loadGraph(graph, layout) {
-        const positions: Record<string, NodePosition> = {};
-        for (const n of layout.nodes) {
-          positions[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height };
-        }
+        // fromEntries makes every id an own key, `__proto__` included.
+        const positions: Record<string, NodePosition> = Object.fromEntries(
+          layout.nodes.map((n) => [n.id, { x: n.x, y: n.y, width: n.width, height: n.height }]),
+        );
         set({
           graph,
           layout,
@@ -301,10 +326,10 @@ export const useStore = create<AppState & AppActions>()(
         let next: Record<string, Side> | null = null;
         const changed = new Set<string>();
         for (const id of ids) {
-          if (side === null ? !Object.hasOwn(cur, id) : cur[id] === side) continue;
+          if (side === null ? !Object.hasOwn(cur, id) : getOwn(cur, id) === side) continue;
           next ??= { ...cur };
           if (side === null) delete next[id];
-          else next[id] = side;
+          else setOwn(next, id, side);
           changed.add(id);
         }
         if (!next) return;
@@ -318,16 +343,16 @@ export const useStore = create<AppState & AppActions>()(
         });
         const follow = curveSidesFollowingResiduals(
           curves,
-          (id) => sides[id] ?? layoutSide.get(id),
+          (id) => getOwn(sides, id) ?? layoutSide.get(id),
           changed,
           new Set(Object.keys(sides)),
         );
         let nextCurves = curveSides;
         for (const [id, side] of Object.entries(follow)) {
-          if (side === null ? !Object.hasOwn(nextCurves, id) : nextCurves[id] === side) continue;
+          if (side === null ? !Object.hasOwn(nextCurves, id) : getOwn(nextCurves, id) === side) continue;
           if (nextCurves === curveSides) nextCurves = { ...curveSides };
           if (side === null) delete nextCurves[id];
-          else nextCurves[id] = side;
+          else setOwn(nextCurves, id, side);
         }
         set({ residualSides: sides, curveSides: nextCurves });
       },
@@ -335,20 +360,28 @@ export const useStore = create<AppState & AppActions>()(
       transformNodes(ids, op) {
         const { layout, positions, residualSides, curveSides } = get();
         if (!layout) return;
-        const drawnResiduals: Record<string, Side> = {};
-        for (const r of layout.residuals ?? []) drawnResiduals[r.id] = residualSides[r.id] ?? r.side;
+        const drawnResiduals: Record<string, Side> = Object.fromEntries(
+          (layout.residuals ?? []).map((r) => [r.id, getOwn(residualSides, r.id) ?? r.side]),
+        );
         const edges = new Map((get().graph?.edges ?? []).map((e) => [e.id, e]));
         const curves = layout.edges.flatMap((e) => {
           const edge = edges.get(e.id);
-          return e.curve && edge ? [{ id: e.id, from: edge.from, to: edge.to, side: curveSides[e.id] ?? e.curve.side }] : [];
+          return e.curve && edge ? [{ id: e.id, from: edge.from, to: edge.to, side: getOwn(curveSides, e.id) ?? e.curve.side }] : [];
         });
         const r = transformGroup({ ids, positions, residualSides: drawnResiduals, curves }, op);
-        if (Object.keys(r.positions).length === 0) return;
-        set({
+        const residualDefault = new Map((layout.residuals ?? []).map((res) => [res.id, res.side]));
+        const curveDefault = new Map(layout.edges.flatMap((e) => (e.curve ? [[e.id, e.curve.side] as const] : [])));
+        const next = {
           positions: mergeRecord(positions, r.positions),
-          residualSides: { ...residualSides, ...r.residualSides },
-          curveSides: { ...curveSides, ...r.curveSides },
-        });
+          residualSides: overSides(residualSides, r.residualSides, residualDefault),
+          curveSides: overSides(curveSides, r.curveSides, curveDefault),
+        };
+        // A turn that moves nothing (one node flipped across its own center,
+        // its residual on the flip's axis) writes nothing and adds no undo entry.
+        if (next.positions === positions && next.residualSides === residualSides && next.curveSides === curveSides) {
+          return;
+        }
+        set(next);
       },
     }),
     {

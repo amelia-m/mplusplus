@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { parseDgm } from './dgm.js';
+import { corpusFiles, readCorpus } from '../../test/corpus.js';
 
-const DGM_DIR = resolve(__dirname, '../../../dgm');
-const fixtures = readdirSync(DGM_DIR).filter((f) => f.endsWith('.dgm'));
+const fixtures = corpusFiles();
 
 describe('parseDgm - corpus smoke tests', () => {
   for (const name of fixtures) {
     it(`parses ${name} without error and yields non-empty results`, () => {
-      const text = readFileSync(join(DGM_DIR, name), 'utf8');
+      const text = readCorpus(name);
       const dgm = parseDgm(text);
 
       expect(dgm.inputBlock.length).toBeGreaterThan(0);
@@ -59,7 +57,7 @@ describe('parseDgm - corpus smoke tests', () => {
 
 describe('parseDgm - Mplus level line (column per variable, -1 for indicators)', () => {
   it('reads the level of each variable of syn_sem.dgm', () => {
-    const { header } = parseDgm(readFileSync(join(DGM_DIR, 'syn_sem.dgm'), 'utf8'));
+    const { header } = parseDgm(readCorpus('syn_sem.dgm'));
     const level = (v: string) => header.levels![header.allVariables.indexOf(v)];
     expect([level('a1'), level('z1'), level('fa'), level('fb'), level('fc'), level('x1')]).toEqual(
       [-1, 0, 1, 2, 3, 4],
@@ -67,7 +65,7 @@ describe('parseDgm - Mplus level line (column per variable, -1 for indicators)',
   });
 
   it('gives null, without throwing, when the header lacks the level line', () => {
-    const text = readFileSync(join(DGM_DIR, 'syn_path.dgm'), 'utf8').replace(
+    const text = readCorpus('syn_path.dgm').replace(
       /^1 2 2 0 0 0$/m,
       'not a level line',
     );
@@ -78,7 +76,7 @@ describe('parseDgm - Mplus level line (column per variable, -1 for indicators)',
 // syn_sem.dgm: synthetic fixture (invented model and names, data simulated
 // with Mplus MONTECARLO, fitted with Mplus 8.11). See dgm/README.md.
 describe('parseDgm - syn_sem.dgm specific', () => {
-  const text = readFileSync(join(DGM_DIR, 'syn_sem.dgm'), 'utf8');
+  const text = readCorpus('syn_sem.dgm');
   const dgm = parseDgm(text);
 
   it('extracts the three latents from the groupings header', () => {
@@ -130,7 +128,7 @@ describe('parseDgm - syn_sem.dgm specific', () => {
 });
 
 describe('parseDgm - constraint-label rows of every type (syn_label.dgm)', () => {
-  const dgm = parseDgm(readFileSync(join(DGM_DIR, 'syn_label.dgm'), 'utf8'));
+  const dgm = parseDgm(readCorpus('syn_label.dgm'));
   const rows = (code: number) =>
     dgm.estimates
       .filter((e) => e.code === code)
@@ -195,9 +193,25 @@ describe('parseDgm - label lists', () => {
 // OUTPUT: CINTERVAL.
 describe('parseDgm - published model with confidence limits (dc_tol_sem.dgm)', () => {
   it('reads all 105 estimate rows, each with limits (it read 0 before the CINTERVAL fix)', () => {
-    const dgm = parseDgm(readFileSync(join(DGM_DIR, 'dc_tol_sem.dgm'), 'utf8'));
+    const dgm = parseDgm(readCorpus('dc_tol_sem.dgm'));
     expect(dgm.estimates).toHaveLength(105);
     expect(dgm.estimates.filter((r) => r.ci === null)).toEqual([]);
+  });
+});
+
+describe('parseDgm - INPUT_END search', () => {
+  it('rejects a file with a long run of blank lines and no INPUT_END in linear time (`^\\s*` with the m flag was quadratic)', () => {
+    const text = `TITLE: t\n${'\n'.repeat(60000)}MODEL: f BY y1;`;
+    const t0 = performance.now();
+    expect(() => parseDgm(text)).toThrow('Missing INPUT_END');
+    // About 0 ms with `[ \t]*`; seconds with `^\s*`.
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('still finds an indented INPUT_END after blank lines', () => {
+    const dgm = parseDgm(synthDgm('VARIABLE: NAMES = y1 y2 y3;\nMODEL:\nf BY y1 y2 y3;\n\n\n').replace('INPUT_END', '  INPUT_END'));
+    expect(dgm.modelStatements.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+    expect(dgm.header.allVariables).toEqual(['y1', 'y2', 'y3', 'f']);
   });
 });
 
@@ -495,6 +509,11 @@ describe('parseDgm - MODEL block ends at the next section header (F1.3)', () => 
     expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
   });
 
+  it('drops a statement with no variable on one side of its operator (`g BY;` made a phantom indicator `Y`)', () => {
+    const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ng BY;\ny1 ON;\nON y2;\ny3 WITH 1;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2 y3']);
+  });
+
   it('rejects standalone pins whose name is not an identifier (`y1-y9@1;`, `[y1@0];`)', () => {
     // y9 is not a variable, so `y1-y9` is not a list Mplus could expand.
     const stmts = sectionStatements('MODEL:\nf BY y1 y2 y3;\ny1-y9@1;\n[y1@0];');
@@ -532,7 +551,7 @@ describe('parseDgm - spaced modifier values (F1.4, F1.5)', () => {
 // syn_path.dgm: synthetic path analysis with no latent variables (Mplus 8.11).
 describe('parseDgm - a header with no latent groupings (groupings count 0 lost every estimate)', () => {
   it('reads the estimate rows of syn_path.dgm, whose groupings count is 0', () => {
-    const dgm = parseDgm(readFileSync(join(DGM_DIR, 'syn_path.dgm'), 'utf8'));
+    const dgm = parseDgm(readCorpus('syn_path.dgm'));
     expect(dgm.header.groupings).toEqual([]);
     expect(dgm.header.allVariables).toEqual(['m1', 'd1', 'd2', 'k1', 'k2', 'k3']);
     const paths = dgm.estimates.filter((e) => e.code === 1).map((e) => `${e.from}->${e.to}`);
@@ -586,6 +605,51 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
     expect(dgm.variables).toEqual(
       ['y1', 'y2', 'y3', 'k08', 'k09', 'k10', 'itema', 'itemb', 'itemc'],
     );
+  });
+
+  it('keeps a NAMES range spanning more than 10,000 names as written (`y1-y999999999` hung the page)', () => {
+    expect(parse('NAMES = y1-y20000 x;', 'f BY x;').variables).toEqual(['y1-y20000', 'x']);
+    expect(parse('NAMES = y1-y10001;', 'f BY y1;').variables).toHaveLength(10001);
+  });
+
+  it('keeps a NAMES range with 20-digit suffixes as written (Number() rounding made the loop endless)', () => {
+    const range = 'y10000000000000000000-y10000000000000000005';
+    expect(parse(`NAMES = ${range} x;`, 'f BY x;').variables).toEqual([range, 'x']);
+  });
+
+  it('drops a name longer than 100 characters from NAMES and from a term list (unbounded identifiers)', () => {
+    const ok = 'a'.repeat(100);
+    const long = 'b'.repeat(101);
+    const dgm = parse(`NAMES = y1 ${ok} ${long} y2;`, `f BY y1 ${long}@1 (lab) ${ok} y2;`);
+    expect(dgm.variables).toEqual(['y1', ok, 'y2']);
+    const by = dgm.modelStatements.find((s) => s.op === 'BY')!;
+    expect(by.rhs.map((t) => [t.name, t.fixed, t.constraint])).toEqual([
+      ['y1', null, null],
+      [ok, null, null],
+      ['y2', null, null],
+    ]);
+  });
+
+  it('pairs PWITH lists in order into WITH statements (PWITH was dropped)', () => {
+    const variable = 'NAMES = y1-y6;';
+    const pairs = (model: string) =>
+      statements(variable, model).map((s) => [s.op, s.lhs, s.rhs[0].name, s.rhs[0].constraint]);
+    expect(pairs('y1-y3 PWITH y4-y6;')).toEqual([
+      ['WITH', 'y1', 'y4', null],
+      ['WITH', 'y2', 'y5', null],
+      ['WITH', 'y3', 'y6', null],
+    ]);
+    expect(pairs('y1 y2 PWITH y4 y5 (c1-c2);')).toEqual([
+      ['WITH', 'y1', 'y4', 'c1'],
+      ['WITH', 'y2', 'y5', 'c2'],
+    ]);
+    // Lists of different lengths cannot be paired.
+    expect(pairs('y1 y2 PWITH y4;')).toEqual([]);
+  });
+
+  it('drops random slope and XWITH statements (`s | y ON x` made a node named `|`)', () => {
+    const stmts = statements('NAMES = y1 y2 y3;', 'f BY y1 y2;\ns | y3 ON y1;\nint | f XWITH y3;\ng XWITH f;');
+    expect(stmts.map((s) => s.raw)).toEqual(['f BY y1 y2']);
   });
 
   it('expands USEVARIABLES ranges by NAMES position', () => {
@@ -647,7 +711,7 @@ describe('parseDgm - list ranges (y1-y3 kept as one node name)', () => {
 // syn_cint.dgm: the syn_sem model and data, run with `OUTPUT: CINTERVAL`
 // (Mplus 8.11), which adds the 95% limits to every numeric row.
 describe('parseDgm - rows with confidence limits (CINTERVAL rows were dropped)', () => {
-  const read = (name: string) => parseDgm(readFileSync(join(DGM_DIR, name), 'utf8')).estimates;
+  const read = (name: string) => parseDgm(readCorpus(name)).estimates;
 
   it('reads the same estimates as the run without CINTERVAL, plus the limits', () => {
     const cint = read('syn_cint.dgm');

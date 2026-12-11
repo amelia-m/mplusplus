@@ -2,6 +2,7 @@ import {
   buildProvenance,
   composeSvg,
   crc32,
+  escapeXml,
   exportFileName,
   insertPngTextChunks,
   parseViewBox,
@@ -181,5 +182,12 @@ describe('PNG text chunks', () => {
 
   it('refuses bytes that are not a PNG', () => {
     expect(() => insertPngTextChunks(new Uint8Array(40), [])).toThrow('Not a PNG');
+  });
+});
+
+describe('escapeXml (bug: control characters made the exported SVG not well-formed)', () => {
+  it('drops characters XML 1.0 does not allow and keeps tab, newlines and astral characters', () => {
+    const text = 'a\u0001b\u0008\u001f\tc\nd\re\uFFFE\uFFFF\uD800f\uDC00\u{1F600}<';
+    expect(escapeXml(text)).toBe('ab\tc\nd\ref\u{1F600}&lt;');
   });
 });

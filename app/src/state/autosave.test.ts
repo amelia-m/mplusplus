@@ -163,6 +163,63 @@ describe('autosave', () => {
     ]);
   });
 
+  it('drops only the damaged slice fields of a saved session (null global fields overrode the defaults)', () => {
+    const damaged = {
+      ...session(),
+      slice: {
+        positions: 5,
+        edgeStyles: [1],
+        nodeStyles: { fa: null, fb: { fill: '#ffffff' } },
+        global: { decimals: null, showSE: 'yes', magnitudeScale: 'big', coefMode: 'stdyx' },
+        pValues: { 'BY:fa->a1': { unstd: 'low', stdyx: 0.02 }, 'BY:fa->a2': { unstd: null, stdyx: 0.5 } },
+        residualSides: { a1: 'diagonal', a2: 'left' },
+        // curveSides missing
+      },
+    };
+    const read = readSession(JSON.stringify(damaged));
+    expect(read).not.toBeNull();
+    const r = restoreSession(read!, 'sem');
+    expect(r.slice).toEqual({
+      positions: {},
+      edgeStyles: {},
+      nodeStyles: { fb: { fill: '#ffffff' } },
+      global: { ...DEFAULT_GLOBAL_STYLE, coefMode: 'stdyx' },
+      pValues: { 'BY:fa->a2': { unstd: null, stdyx: 0.5 } },
+      residualSides: { a2: 'left' },
+      curveSides: {},
+    });
+  });
+
+  it('drops saved values that drawing would throw on (a numeric displayName crashed nodeLabelText, decimals 1000 crashed toFixed)', () => {
+    const damaged = {
+      ...session(),
+      slice: {
+        ...session().slice,
+        nodeStyles: { fa: { displayName: 5 }, fb: { displayName: 'Factor B', fill: '#ffffff' } },
+        edgeStyles: { 'BY:fa->a1': { decimals: 1000, stroke: '#000000' }, 'BY:fa->a2': { decimals: null } },
+        global: { ...DEFAULT_GLOBAL_STYLE, decimals: 1000, coefMode: 'xyz', alpha: 0.5, pSource: 'out', showSE: false },
+      },
+    };
+    const r = restoreSession(readSession(JSON.stringify(damaged))!, 'sem');
+    expect(r.slice.nodeStyles).toEqual({ fb: { displayName: 'Factor B', fill: '#ffffff' } });
+    expect(r.slice.edgeStyles).toEqual({ 'BY:fa->a1': { stroke: '#000000' }, 'BY:fa->a2': { decimals: null } });
+    expect(r.slice.global).toEqual({ ...DEFAULT_GLOBAL_STYLE, showSE: false });
+  });
+
+  it('keeps a saved diagram whose slice is missing, with an empty slice (the whole session was unreadable)', () => {
+    const read = readSession(JSON.stringify({ ...session(), slice: null }));
+    expect(read?.dgmText).toBe(text);
+    expect(read?.slice).toEqual({
+      positions: {},
+      edgeStyles: {},
+      nodeStyles: {},
+      global: DEFAULT_GLOBAL_STYLE,
+      pValues: {},
+      residualSides: {},
+      curveSides: {},
+    });
+  });
+
   it('reads the writing tab id, and still reads a session saved before tabs had ids', () => {
     const withTab = toSession('syn_sem.dgm', text, 'sem', layout, slice, new Date('2026-11-03T10:00:00Z'), 'tab-a');
     expect(readSession(JSON.stringify(withTab))?.tabId).toBe('tab-a');

@@ -9,6 +9,7 @@
 import type { ModelGraph } from '../model/graph.js';
 import type { NodePosition } from '../state/store.js';
 import type { Point, Side } from './index.js';
+import { own } from './merge.js';
 
 export type TransformOp = 'rotate-cw' | 'rotate-ccw' | 'flip-h' | 'flip-v';
 
@@ -97,9 +98,10 @@ export interface TransformResult {
  * keeps its side.
  */
 export function transformGroup(input: TransformInput, op: TransformOp): TransformResult {
-  const ids = new Set([...input.ids].filter((id) => input.positions[id]));
-  const result: TransformResult = { positions: {}, residualSides: {}, curveSides: {} };
-  if (ids.size === 0) return result;
+  // Own-property lookups and entry lists, never `map[id]` on a plain
+  // object: a variable may be named `constructor` or `__proto__`.
+  const ids = new Set([...input.ids].filter((id) => own(input.positions, id)));
+  if (ids.size === 0) return { positions: {}, residualSides: {}, curveSides: {} };
   const boxes = [...ids].map((id) => input.positions[id]);
   const pivot = groupPivot(boxes);
   // Boxes apart by at least the shortest height (or narrowest width) end up
@@ -112,17 +114,25 @@ export function transformGroup(input: TransformInput, op: TransformOp): Transfor
   const heights = boxes.map((b) => b.height);
   const toHorizontal = Math.max(...widths) / Math.min(...heights);
   const toVertical = Math.max(...heights) / Math.min(...widths);
+  const positions: [string, NodePosition][] = [];
+  const residualSides: [string, Side][] = [];
   for (const id of ids) {
     const b = input.positions[id];
     const c = transformPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, pivot, op, toHorizontal, toVertical);
-    result.positions[id] = { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 };
-    const side = input.residualSides[id];
-    if (side) result.residualSides[id] = transformSide(side, op);
+    positions.push([id, { ...b, x: c.x - b.width / 2, y: c.y - b.height / 2 }]);
+    const side = own(input.residualSides, id);
+    if (side) residualSides.push([id, transformSide(side, op)]);
   }
-  for (const c of input.curves) {
-    if (ids.has(c.from) && ids.has(c.to)) result.curveSides[c.id] = transformSide(c.side, op);
-  }
-  return result;
+  const curveSides: [string, Side][] = input.curves
+    .filter((c) => ids.has(c.from) && ids.has(c.to))
+    .map((c) => [c.id, transformSide(c.side, op)]);
+  // Object.fromEntries defines own properties, so a `__proto__` id is kept
+  // as a key; assignment would set the object's prototype instead.
+  return {
+    positions: Object.fromEntries(positions),
+    residualSides: Object.fromEntries(residualSides),
+    curveSides: Object.fromEntries(curveSides),
+  };
 }
 
 /**

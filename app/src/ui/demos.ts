@@ -3,7 +3,7 @@
  * can try the app. Only synthetic fixtures (CC0, `dgm/README.md`) are
  * bundled: invented models fitted by Mplus to simulated data. Each demo is
  * opened through the same path as a dropped file, `.dgm` first and then
- * its `.out`, and each file can also be downloaded to try a drop.
+ * its `.out`.
  */
 import synSemDgm from '../../../dgm/syn_sem.dgm?raw';
 import synSemOut from '../../test/fixtures/sample.out?raw';

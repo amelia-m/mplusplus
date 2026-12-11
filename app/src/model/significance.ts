@@ -1,8 +1,9 @@
 /**
  * Edge significance: from a `.out` p-value when one is given and the source
  * setting allows it, otherwise from the t statistic (estimate / SE) against
- * 1.96 (alpha 0.05) or 2.576 (alpha 0.01). Returns `null` when it cannot be
- * decided (no usable estimate, or the `pvalue` source without a p-value).
+ * 1.96 (alpha 0.05) or 2.576 (alpha 0.01), in the active coefficient mode.
+ * Returns `null` when it cannot be decided (no usable estimate in that mode,
+ * or the `pvalue` source without a p-value).
  */
 import type { GraphEdge } from './graph.js';
 
@@ -18,6 +19,12 @@ export type SignificanceSource = 'auto' | 'tstat' | 'pvalue' | 'out';
 export interface SignificanceContext {
   /** P-value attached from a parsed `.out` file, in the active coefficient mode. */
   pValue?: number | null;
+  /**
+   * The active coefficient mode (default `unstd`). The t statistic uses that
+   * mode's estimate only, never the other mode's: with none, the result is
+   * `null` (provisional, whole-project review 2026-12-08).
+   */
+  mode?: 'unstd' | 'stdyx';
 }
 
 const Z_05 = 1.96;
@@ -37,7 +44,7 @@ export function isSignificant(
   }
   if (wantsP) return null;
 
-  const est = edge.unstd ?? edge.stdyx;
+  const est = ctx.mode === 'stdyx' ? edge.stdyx : edge.unstd;
   if (!est || est.se === 0 || !Number.isFinite(est.se)) return null;
 
   const t = est.value / est.se;

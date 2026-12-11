@@ -37,6 +37,26 @@ export function pdfProvenanceWarning(kind: ExportKind, choices: Pick<ExportChoic
 }
 
 /**
+ * A runner for async loads where only the most recently started one may show
+ * its result: an earlier load that settles later is dropped, result or
+ * error, so a slow first refresh cannot overwrite a newer one.
+ */
+export function latestOnly(): <T>(load: Promise<T>, apply: (value: T) => void) => Promise<void> {
+  let latest = 0;
+  return async (load, apply) => {
+    const mine = ++latest;
+    let value;
+    try {
+      value = await load;
+    } catch (err) {
+      if (mine === latest) throw err;
+      return;
+    }
+    if (mine === latest) apply(value);
+  };
+}
+
+/**
  * Open the dialog for `kind`. `source` is null when no diagram is loaded:
  * then `onMessage` says so and nothing opens.
  */
@@ -70,18 +90,21 @@ export function openExportDialog(kind: ExportKind, source: ExportSource | null, 
   };
 
   // The listed date is when the dialog opened; the file records the export's own time.
-  const refresh = async () => {
-    const record = await provenanceFor(source, choices);
-    list.replaceChildren(
-      ...provenanceEntries(record).flatMap((e) => {
-        const dt = document.createElement('dt');
-        dt.textContent = e.label;
-        const dd = document.createElement('dd');
-        dd.textContent = e.value;
-        return [dt, dd];
-      }),
-    );
-  };
+  // Each tick of the file name box starts a new refresh; only the latest one
+  // fills the list.
+  const latest = latestOnly();
+  const refresh = () =>
+    latest(provenanceFor(source, choices), (record) => {
+      list.replaceChildren(
+        ...provenanceEntries(record).flatMap((e) => {
+          const dt = document.createElement('dt');
+          dt.textContent = e.label;
+          const dd = document.createElement('dd');
+          dd.textContent = e.value;
+          return [dt, dd];
+        }),
+      );
+    });
 
   const warning = document.createElement('p');
   warning.className = 'export-warning';

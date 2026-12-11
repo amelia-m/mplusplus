@@ -124,4 +124,8 @@ describe('residual side choice', () => {
     expect(residualSideChoice({ layout, residualSides: { a: 'left' } } as never, ['a'])).toBe('left');
     expect(residualSideChoice({ layout, residualSides: {} } as never, ['b'])).toBe('');
   });
+  it('reads only stored sides, not a member inherited by a variable named constructor (the inherited function was shown as the side)', () => {
+    const own = { residuals: [{ id: 'constructor', side: 'left' as const }] };
+    expect(residualSideChoice({ layout: own, residualSides: {} } as never, ['constructor'])).toBe('');
+  });
 });

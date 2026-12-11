@@ -56,11 +56,10 @@ export function groupDragPositions(
 ): Record<string, Box> {
   const dx = pointer.x - pointerStart.x;
   const dy = pointer.y - pointerStart.y;
-  const out: Record<string, Box> = {};
-  for (const [id, s] of start) {
-    out[id] = { x: s.x + dx, y: s.y + dy, width: s.width, height: s.height };
-  }
-  return out;
+  // fromEntries, not `out[id] =`: an id of `__proto__` must stay an own key.
+  return Object.fromEntries(
+    [...start].map(([id, s]) => [id, { x: s.x + dx, y: s.y + dy, width: s.width, height: s.height }]),
+  );
 }
 
 export interface SelectionChange {
@@ -107,4 +106,37 @@ export function nodePointerSelection(
     return { nodes, clearEdges: false };
   }
   return { nodes: new Set([target]), clearEdges: true };
+}
+
+/**
+ * The nodes a selection box from `a` to `b` (opposite corners, in diagram
+ * units, either order) catches: those whose box center lies inside it or on
+ * its edge. Only `positions`' own entries are read.
+ */
+export function marqueeHits(positions: Readonly<Record<string, Box>>, a: Point, b: Point): Set<string> {
+  const x1 = Math.min(a.x, b.x);
+  const x2 = Math.max(a.x, b.x);
+  const y1 = Math.min(a.y, b.y);
+  const y2 = Math.max(a.y, b.y);
+  const hits = new Set<string>();
+  for (const [id, p] of Object.entries(positions)) {
+    const cx = p.x + p.width / 2;
+    const cy = p.y + p.height / 2;
+    if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) hits.add(id);
+  }
+  return hits;
+}
+
+/**
+ * The selection after a selection box is dragged: the nodes it caught,
+ * replacing the node selection and clearing the edge selection; with Shift,
+ * added to the node selection, and edges stay selected.
+ */
+export function marqueeSelection(
+  hits: ReadonlySet<string>,
+  selection: ReadonlySet<string>,
+  shift: boolean,
+): SelectionChange {
+  if (shift) return { nodes: new Set([...selection, ...hits]), clearEdges: false };
+  return { nodes: new Set(hits), clearEdges: true };
 }
