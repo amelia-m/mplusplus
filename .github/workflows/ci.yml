@@ -1,0 +1,44 @@
+# Run the tests and the build on every pull request into main, so a
+# failure shows on the pull request rather than at deploy time. Nothing
+# is published here; pages.yml deploys after a merge.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only: the job runs npm install scripts from the pull request.
+# The plain pull_request trigger gives a fork's pull request no secrets.
+permissions:
+  contents: read
+
+# Each action is pinned to the commit its version tag pointed to when it was
+# pinned (read with git ls-remote https://github.com/<owner>/<repo>
+# refs/tags/<tag>, 2026-12-10), the same commits pages.yml uses. Update the
+# SHA and the comment together.
+
+# A newer push to the same pull request cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
