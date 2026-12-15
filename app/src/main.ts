@@ -194,6 +194,9 @@ updateView();
 function relayout(): void {
   const graph = useStore.getState().graph;
   if (!graph) return;
+  // On a narrow screen, the open menu would hide the new layout. Closed
+  // now, not once the layout is done, so a menu opened meanwhile stays.
+  menu.canvasChanged();
   runLayout(graph)
     .then(redraw)
     .catch((err: unknown) => {
@@ -440,6 +443,7 @@ document.querySelector('#notice-open')!.addEventListener('click', () => {
  * neither can install in the middle of the other.
  */
 function openKept(session: SavedSession): Promise<void> {
+  menu.canvasChanged();
   return enqueueLoad(() => restore(session, 'offered'));
 }
 
@@ -555,6 +559,7 @@ let loadQueue: Promise<unknown> = Promise.resolve();
  * its own, and two `.dgm` files cannot finish out of order.
  */
 function handleFile(file: File): Promise<boolean> {
+  menu.canvasChanged();
   return enqueueLoad(() => loadFile(file));
 }
 
@@ -697,8 +702,6 @@ function installGraph(graph: ModelGraph, layout: LayoutResult, slice?: Partial<H
     useStore.setState(positions ? { ...slice, positions } : slice);
   }
   clearHistory();
-  // On a narrow screen, the open menu would hide the new diagram.
-  menu.canvasChanged();
 }
 
 /** Make the current state the undo baseline. */

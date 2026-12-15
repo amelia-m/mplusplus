@@ -1,48 +1,34 @@
 /**
- * The narrow-screen menu's DOM wiring. Which events open and close it, and
- * when the backdrop behind it goes, are decided by `nextMenuOpen` and
- * `backdropStep` (`ui/menuState.ts`); the layout is `style.css`'s.
+ * The narrow-screen menu's DOM wiring. Which events open and close it is
+ * decided by `nextMenuOpen` (`ui/menuState.ts`); the layout is `style.css`'s.
  */
-import {
-  BACKDROP_HIDDEN,
-  BACKDROP_LINGER_MS,
-  backdropStep,
-  nextMenuOpen,
-  type BackdropInput,
-  type BackdropState,
-  type MenuEvent,
-} from './menuState.js';
+import { focusGoesToToggle, nextMenuOpen, type MenuEvent } from './menuState.js';
 import { CLOSE_RECENT_LIST_EVENT } from './recentMenu.js';
 
 export interface MenuElements {
   /** The header holding the Menu button and the menu; gets `menu-open`. */
   header: HTMLElement;
   toggle: HTMLButtonElement;
-  /** The backdrop behind the open menu: a tap, click or swipe there closes the menu without reaching the canvas. */
+  /** The backdrop behind the open menu: a click or swipe there closes the menu without reaching the canvas. */
   backdrop: HTMLElement;
 }
 
 export interface MenuHandle {
-  /** The canvas shows something new (a diagram opened, laid out again or fitted): the open menu closes so it can be seen. */
+  /**
+   * The canvas is about to show something new (a file or kept diagram
+   * opened, the layout run again, the view fitted): the open menu closes so
+   * it can be seen. Call it when the action starts, not when it ends, so a
+   * menu opened while a layout runs is left open.
+   */
   canvasChanged(): void;
 }
 
 export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandle {
   const isOpen = () => header.classList.contains('menu-open');
   const menu = header.querySelector('.menu');
+  const focusInMenu = () => menu?.contains(document.activeElement) ?? false;
 
-  let backdropState: BackdropState = BACKDROP_HIDDEN;
-  let lingerTimer: number | undefined;
-  const feed = (input: BackdropInput): void => {
-    const step = backdropStep(backdropState, input);
-    backdropState = step.state;
-    backdrop.hidden = !step.state.shown;
-    if (step.timer !== 'keep') window.clearTimeout(lingerTimer);
-    if (step.timer === 'arm') lingerTimer = window.setTimeout(() => feed({ kind: 'linger-elapsed' }), BACKDROP_LINGER_MS);
-    if (step.closeMenu) apply({ kind: 'backdrop' });
-  };
-
-  const apply = (event: MenuEvent, focusToggle = false): void => {
+  const apply = (event: MenuEvent): void => {
     const was = isOpen();
     const open = nextMenuOpen(
       {
@@ -53,41 +39,32 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       event,
     );
     if (open === was) return;
+    const hadFocus = focusInMenu();
     if (!open) {
       // A value typed into a field in the menu is committed on `change`,
       // which a field hidden while focused may never send.
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && header.contains(active) && active !== toggle) active.blur();
+      if (hadFocus && document.activeElement instanceof HTMLElement) document.activeElement.blur();
       // An Open recent list left open would show again with the menu.
       document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
     }
     header.classList.toggle('menu-open', open);
+    backdrop.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Close menu' : 'Menu';
-    // Closed from the backdrop, the backdrop already knows (backdropStep).
-    if (open) feed({ kind: 'menu-opened' });
-    else if (event.kind !== 'backdrop') feed({ kind: 'menu-closed' });
-    if (!open && focusToggle) toggle.focus();
+    // The keyboard goes to the Menu button, not to the page, when focus was
+    // in the menu (Fit pressed with Enter) or Escape closed it.
+    if (focusGoesToToggle(open, hadFocus) || (!open && event.kind === 'escape')) toggle.focus();
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
-  // Every press and release, wherever it lands, so backdropStep can tell a
-  // press on the backdrop from one begun in the menu.
-  window.addEventListener(
-    'pointerdown',
-    (e) =>
-      feed({
-        kind: 'press',
-        pointerId: e.pointerId,
-        onBackdrop: e.target === backdrop,
-        mainButton: e.button === 0,
-        primary: e.isPrimary,
-      }),
-    true,
-  );
-  window.addEventListener('pointerup', (e) => feed({ kind: 'release', pointerId: e.pointerId, onBackdrop: e.target === backdrop }), true);
-  window.addEventListener('pointercancel', (e) => feed({ kind: 'cancel', pointerId: e.pointerId }), true);
-  backdrop.addEventListener('click', () => feed({ kind: 'click-on-backdrop' }));
+  // A click (press and release both on the backdrop, main button only)
+  // closes it, and the backdrop is still there to take the click, so
+  // nothing under it (the notice's Discard button) gets it. A swipe sends
+  // no click: the browser takes it as a pan and cancels the pointer, and no
+  // click follows a cancel. (A swipe a browser does not pan leaves the menu
+  // open until a tap: a nuisance, never a click on something unseen.)
+  backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
+  backdrop.addEventListener('pointercancel', () => apply({ kind: 'backdrop' }));
   header.addEventListener('focusout', (e) => {
     const to = e.relatedTarget;
     if (!(to instanceof Element) || header.contains(to)) return;
@@ -99,7 +76,7 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     'keydown',
     (e) => {
       // An Escape that ends an input method's composition belongs to it.
-      if (e.key === 'Escape' && !e.isComposing) apply({ kind: 'escape' }, true);
+      if (e.key === 'Escape' && !e.isComposing) apply({ kind: 'escape' });
     },
     true,
   );
@@ -109,14 +86,11 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   new ResizeObserver(() => {
     const narrow = toggle.getClientRects().length > 0;
     apply({ kind: 'layout', narrow });
-    // A control focused on a wide screen is folded away with the menu: the
-    // keyboard goes to the Menu button instead of acting on it unseen.
-    // (Chromium was seen to drop such focus to the page itself; a browser
-    // that keeps it on the hidden control is what this is for.)
-    if (narrow && !isOpen() && menu?.contains(document.activeElement)) toggle.focus();
+    // A control focused on a wide screen is folded away with the closed
+    // menu. (Chromium was seen to drop such focus to the page itself; a
+    // browser that keeps it on the hidden control is what this is for.)
+    if (narrow && focusGoesToToggle(isOpen(), focusInMenu())) toggle.focus();
   }).observe(toggle);
 
-  return {
-    canvasChanged: () => apply({ kind: 'canvas-changed' }),
-  };
+  return { canvasChanged: () => apply({ kind: 'canvas-changed' }) };
 }
