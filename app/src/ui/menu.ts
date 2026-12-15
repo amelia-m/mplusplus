@@ -2,7 +2,8 @@
  * The narrow-screen menu's DOM wiring. Which events open and close it is
  * decided by `nextMenuOpen` (`ui/menuState.ts`); the layout is `style.css`'s.
  */
-import { NARROW_LAYOUT_QUERY, nextMenuOpen, type MenuEvent } from './menuState.js';
+import { nextMenuOpen, type MenuEvent } from './menuState.js';
+import { CLOSE_RECENT_LIST_EVENT } from './recentMenu.js';
 
 export interface MenuElements {
   /** The header holding the Menu button and the menu; gets `menu-open`. */
@@ -31,6 +32,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
       // which a field hidden while focused may never send.
       const active = document.activeElement;
       if (active instanceof HTMLElement && header.contains(active) && active !== toggle) active.blur();
+      // An Open recent list left open would show again with the menu.
+      document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
     }
     header.classList.toggle('menu-open', open);
     backdrop.hidden = !open;
@@ -40,10 +43,16 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
-  // On click, not on press: hidden at the press, the backdrop would let the
-  // release and click land on whatever is under it (the drop zone, the
-  // notice's Discard button).
-  backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
+  // On release, so a swipe closes it as well as a tap: the browser takes a
+  // swipe as a scroll and cancels the pointer, which closes it too. (With
+  // touch-action: none on the backdrop, a tap soon after such a swipe sent
+  // no click in Chromium.) The backdrop is hidden by then, so the click a
+  // tap sends would land on whatever is under it (the notice's Discard
+  // button): canceling the touchend stops that click. (A mouse click was
+  // seen to go to the backdrop itself, in Chromium.)
+  backdrop.addEventListener('pointerup', () => apply({ kind: 'backdrop' }));
+  backdrop.addEventListener('pointercancel', () => apply({ kind: 'backdrop' }));
+  backdrop.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
   header.addEventListener('focusout', (e) => {
     const to = e.relatedTarget;
     if (!(to instanceof Element) || header.contains(to)) return;
@@ -58,6 +67,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
     },
     true,
   );
-  const narrow = window.matchMedia(NARROW_LAYOUT_QUERY);
-  narrow.addEventListener('change', () => apply({ kind: 'layout', narrow: narrow.matches }));
+  // The menu layout applies while style.css shows the Menu button, so the
+  // breakpoint is written in one place only.
+  window.addEventListener('resize', () => {
+    apply({ kind: 'layout', narrow: getComputedStyle(toggle).display !== 'none' });
+  });
 }

@@ -8,12 +8,6 @@
  * and a dialog opened from the menu (Export) keeps it open behind.
  */
 
-/**
- * The narrow-screen media query. It must match the one in `style.css` that
- * folds the toolbar and global panel into the menu.
- */
-export const NARROW_LAYOUT_QUERY = '(max-width: 800px), (max-height: 500px)';
-
 export interface MenuState {
   open: boolean;
   /** The Open recent list is showing (inside the menu). */
@@ -30,7 +24,7 @@ export type MenuEvent =
   | { kind: 'backdrop' }
   /** Focus left the header for another element (not for nowhere). */
   | { kind: 'focus-left'; toDialog: boolean }
-  /** The screen stopped (or started) matching `NARROW_LAYOUT_QUERY`. */
+  /** The window was resized; `narrow` is whether the menu layout applies. */
   | { kind: 'layout'; narrow: boolean };
 
 /** Whether the menu is open after `event`. */

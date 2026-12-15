@@ -10,6 +10,12 @@
  */
 import type { RecentEntry, RemoveResult } from '../state/autosaveController.js';
 
+/**
+ * Dispatched on `document` to close the list without a press or a key, as
+ * when the narrow-screen menu holding it closes (`ui/menu.ts`).
+ */
+export const CLOSE_RECENT_LIST_EVENT = 'mplusplus:close-recent-list';
+
 export const EMPTY_TEXT = 'No kept diagrams yet.';
 
 export interface RecentItem {
@@ -85,6 +91,8 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
   };
+  // The narrow-screen menu holding this list closed (ui/menu.ts).
+  document.addEventListener(CLOSE_RECENT_LIST_EVENT, close);
   /** Bumped by each refill, so a slow list never draws over a newer one. */
   let fill = 0;
   const refill = async () => {
