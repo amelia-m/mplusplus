@@ -22,8 +22,14 @@ export interface MenuElements {
   backdrop: HTMLElement;
 }
 
-export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
+export interface MenuHandle {
+  /** The canvas shows something new (a diagram opened, laid out again or fitted): the open menu closes so it can be seen. */
+  canvasChanged(): void;
+}
+
+export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandle {
   const isOpen = () => header.classList.contains('menu-open');
+  const menu = header.querySelector('.menu');
 
   let backdropState: BackdropState = BACKDROP_HIDDEN;
   let lingerTimer: number | undefined;
@@ -69,7 +75,14 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   // press on the backdrop from one begun in the menu.
   window.addEventListener(
     'pointerdown',
-    (e) => feed({ kind: 'press', pointerId: e.pointerId, onBackdrop: e.target === backdrop, mainButton: e.button === 0 }),
+    (e) =>
+      feed({
+        kind: 'press',
+        pointerId: e.pointerId,
+        onBackdrop: e.target === backdrop,
+        mainButton: e.button === 0,
+        primary: e.isPrimary,
+      }),
     true,
   );
   window.addEventListener('pointerup', (e) => feed({ kind: 'release', pointerId: e.pointerId, onBackdrop: e.target === backdrop }), true);
@@ -85,7 +98,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape') apply({ kind: 'escape' }, true);
+      // An Escape that ends an input method's composition belongs to it.
+      if (e.key === 'Escape' && !e.isComposing) apply({ kind: 'escape' }, true);
     },
     true,
   );
@@ -93,6 +107,16 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   // breakpoint is written in one place only. The button's box changes size
   // when it is shown or hidden, which is when this needs to run.
   new ResizeObserver(() => {
-    apply({ kind: 'layout', narrow: toggle.getClientRects().length > 0 });
+    const narrow = toggle.getClientRects().length > 0;
+    apply({ kind: 'layout', narrow });
+    // A control focused on a wide screen is folded away with the menu: the
+    // keyboard goes to the Menu button instead of acting on it unseen.
+    // (Chromium was seen to drop such focus to the page itself; a browser
+    // that keeps it on the hidden control is what this is for.)
+    if (narrow && !isOpen() && menu?.contains(document.activeElement)) toggle.focus();
   }).observe(toggle);
+
+  return {
+    canvasChanged: () => apply({ kind: 'canvas-changed' }),
+  };
 }

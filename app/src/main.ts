@@ -164,7 +164,7 @@ const notice = document.querySelector<HTMLDivElement>('#notice')!;
 
 // On a narrow or short screen the toolbar and global panel fold into a menu
 // that opens over the canvas from the Menu button (ui/menu.ts).
-mountMenu({
+const menu = mountMenu({
   header: document.querySelector<HTMLElement>('#app-top')!,
   toggle: document.querySelector<HTMLButtonElement>('#menu-toggle')!,
   backdrop: document.querySelector<HTMLDivElement>('#menu-backdrop')!,
@@ -208,6 +208,7 @@ mountToolbar(toolbarHost, {
   onFit: () => {
     view.requestFit();
     updateView();
+    menu.canvasChanged();
   },
   onMessage: (text) => toast(text),
   onExport: (kind) => {
@@ -696,6 +697,8 @@ function installGraph(graph: ModelGraph, layout: LayoutResult, slice?: Partial<H
     useStore.setState(positions ? { ...slice, positions } : slice);
   }
   clearHistory();
+  // On a narrow screen, the open menu would hide the new diagram.
+  menu.canvasChanged();
 }
 
 /** Make the current state the undo baseline. */

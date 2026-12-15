@@ -28,7 +28,12 @@ export type MenuEvent =
   /** Focus left the header for another element (not for nowhere). */
   | { kind: 'focus-left'; toDialog: boolean }
   /** The Menu button was shown or hidden: `narrow` is whether the menu layout applies. */
-  | { kind: 'layout'; narrow: boolean };
+  | { kind: 'layout'; narrow: boolean }
+  /**
+   * The canvas shows something new (a diagram opened or laid out again, or
+   * fitted), which the open menu would hide.
+   */
+  | { kind: 'canvas-changed' };
 
 /** Whether the menu is open after `event`. */
 export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
@@ -38,6 +43,7 @@ export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
     case 'escape':
       return state.recentListOpen || state.dialogOpen;
     case 'backdrop':
+    case 'canvas-changed':
       return false;
     case 'focus-left':
       return event.toDialog || state.dialogOpen;
@@ -72,8 +78,12 @@ export type BackdropInput =
   | { kind: 'menu-opened' }
   /** The menu closed by any way but the backdrop (button, Escape, focus, layout). */
   | { kind: 'menu-closed' }
-  /** A pointer went down anywhere. */
-  | { kind: 'press'; pointerId: number; onBackdrop: boolean; mainButton: boolean }
+  /**
+   * A pointer went down anywhere. `primary` marks the first pointer of a new
+   * gesture (the first finger down, or any mouse press): every earlier press
+   * has ended by then, whether or not its end event arrived.
+   */
+  | { kind: 'press'; pointerId: number; onBackdrop: boolean; mainButton: boolean; primary: boolean }
   /** A pointer went up anywhere; `onBackdrop` is where. */
   | { kind: 'release'; pointerId: number; onBackdrop: boolean }
   /** The browser canceled a pointer (it took a swipe as a pan). */
@@ -105,7 +115,7 @@ export function backdropStep(state: BackdropState, input: BackdropInput): Backdr
     closeMenu,
     timer,
   });
-  const without = (id: number) => state.presses.filter((p) => p !== id);
+  const without = (id: number, from: readonly number[] = state.presses) => from.filter((p) => p !== id);
   // With the menu closed and nothing held, the backdrop goes once the linger ends.
   const settle = (next: BackdropState, closeMenu = false): BackdropStep =>
     step(next, closeMenu, !next.menuOpen && next.presses.length === 0 ? 'arm' : 'keep');
@@ -113,13 +123,20 @@ export function backdropStep(state: BackdropState, input: BackdropInput): Backdr
     case 'menu-opened':
       return step({ shown: true, menuOpen: true, presses: [] }, false, 'clear');
     case 'menu-closed':
+      // A press still held on the backdrop keeps it until that press ends.
+      if (state.presses.length > 0) return step({ ...state, menuOpen: false });
       return step(BACKDROP_HIDDEN, false, 'clear');
-    case 'press':
+    case 'press': {
+      // A lost end event must not leave a press recorded forever (and the
+      // backdrop, unseen, over the page): a new gesture forgets old presses.
+      const earlier = input.primary ? [] : without(input.pointerId);
       if (input.onBackdrop && input.mainButton && state.shown) {
         // A press held on the backdrop keeps it: no linger may end under it.
-        return step({ ...state, presses: [...without(input.pointerId), input.pointerId] }, false, 'clear');
+        return step({ ...state, presses: [...earlier, input.pointerId] }, false, 'clear');
       }
-      return step({ ...state, presses: without(input.pointerId) });
+      if (earlier.length === state.presses.length) return step(state);
+      return settle({ ...state, presses: earlier });
+    }
     case 'release':
     case 'cancel': {
       if (!state.presses.includes(input.pointerId)) return step(state);
