@@ -544,12 +544,12 @@ g.edge.selected path.edge-path {
 /* The Menu button (main.ts) is for narrow screens only. */
 .menu-toggle { display: none; }
 
-/* Narrow screens (a phone, a narrow window; Amelia, 2026-11-03: fold the
-   toolbar and global panel into a menu). The menu opens over the canvas,
+/* Narrow screens, and short ones (a phone either way up, a small window;
+   Amelia, 2026-11-03: fold the toolbar and global panel into a menu). The menu opens over the canvas,
    and the inspector keeps a fixed space under it, so neither changes the
    canvas's size: a resize would refit or move the view (render/zoom.ts),
    pulling a node from under the finger as it is selected. */
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-height: 500px) {
   .app-header {
     position: relative;
     z-index: 30;
@@ -607,13 +607,20 @@ g.edge.selected path.edge-path {
     padding: 8px;
   }
   .canvas-wrap { min-height: 120px; }
-  /* Shown even with nothing selected (its hint then), at a fixed height
-     that scrolls. */
+  /* Once a file is open, shown even with nothing selected (its hint
+     then), at a fixed height that scrolls. */
   .inspector {
     width: auto;
     flex: none;
     height: 35vh;
     height: 35dvh;
+  }
+  .dropzone:not(.hidden) ~ .main-area .inspector { display: none; }
+  /* In the menu, the Open recent list takes its place in the scrolling
+     menu rather than hanging over it. */
+  .recent-menu-panel {
+    position: static;
+    min-width: 0;
   }
   .app-credit {
     padding: 0 8px 6px;
@@ -628,6 +635,17 @@ g.edge.selected path.edge-path {
     right: 12px;
     text-align: center;
     pointer-events: none;
+  }
+}
+
+/* The same screens held sideways (a phone on its side): the inspector
+   goes beside the canvas again, as on a wide screen. */
+@media (max-width: 800px) and (orientation: landscape),
+  (max-height: 500px) and (orientation: landscape) {
+  .main-area { flex-direction: row; }
+  .inspector {
+    width: 280px;
+    height: auto;
   }
 }
 
