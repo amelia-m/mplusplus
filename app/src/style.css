@@ -659,7 +659,7 @@ g.edge.selected path.edge-path {
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 480px) {
   .main-area { flex-direction: row; }
   .inspector {
-    width: 280px;
+    width: min(280px, 45vw);
     height: auto;
   }
 }

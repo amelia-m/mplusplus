@@ -91,8 +91,14 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
   };
-  // The narrow-screen menu holding this list closed (ui/menu.ts).
-  document.addEventListener(CLOSE_RECENT_LIST_EVENT, close);
+  // The narrow-screen menu holding this list closed (ui/menu.ts). Focus on
+  // an entry goes back to the Open recent button rather than to the page.
+  document.addEventListener(CLOSE_RECENT_LIST_EVENT, () => {
+    if (panel.hidden) return;
+    const hadFocus = panel.contains(document.activeElement);
+    close();
+    if (hadFocus) button.focus();
+  });
   /** Bumped by each refill, so a slow list never draws over a newer one. */
   let fill = 0;
   const refill = async () => {

@@ -80,8 +80,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   new ResizeObserver(() => {
     const narrow = toggle.getClientRects().length > 0;
     apply({ kind: 'layout', narrow });
-    // (Chromium was seen to drop such focus to the page itself; a browser
-    // that keeps it on the hidden control is what this is for.)
+    // A control focused on a wide screen is folded away with the closed
+    // menu. (Chromium was seen to drop such focus to the page itself; a
+    // browser that keeps it on the hidden control is what this is for.)
     if (narrow && focusGoesToToggleOnFold(isOpen(), focusInMenu())) toggle.focus();
   }).observe(toggle);
 
