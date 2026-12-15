@@ -62,6 +62,24 @@ export function removeMessage(result: RemoveResult, fileName: string): string | 
   return null;
 }
 
+/**
+ * Why the list's entries left the page: the list closed itself (Escape, an
+ * entry opened, the narrow-screen menu closing), a redraw replaced them
+ * (after Remove), or a press outside the list closed it.
+ */
+export type ListHideReason = 'own' | 'redraw' | 'outside-press';
+
+/**
+ * What happens to focus on an entry when the list hides or replaces it:
+ * back to the Open recent button, or, for a press outside, let go so it
+ * moves where the press lands (or nowhere). Never left on a hidden control,
+ * where Enter could press a Remove button nobody can see.
+ */
+export function focusWhenEntriesGo(reason: ListHideReason, focusInList: boolean): 'button' | 'blur' | 'none' {
+  if (!focusInList) return 'none';
+  return reason === 'outside-press' ? 'blur' : 'button';
+}
+
 export interface RecentMenuHooks {
   list(): Promise<RecentEntry[]>;
   /** Open the entry's diagram in this tab. */
@@ -87,15 +105,18 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
   panel.hidden = true;
   wrap.append(button, panel);
 
-  // Focus on an entry goes back to the Open recent button, not to the page,
-  // when the list hides it (Escape, an entry opened, the narrow-screen menu
-  // closing; ui/menu.ts may then move it on to the Menu button). Not for a
-  // press outside the list, which puts focus where it lands.
-  const close = ({ refocus = true } = {}) => {
-    const hadFocus = panel.contains(document.activeElement);
+  // Focus on an entry that goes (focusWhenEntriesGo). When the
+  // narrow-screen menu closes, ui/menu.ts may then move it to the Menu button.
+  const moveFocus = (reason: ListHideReason, focusInList: boolean): void => {
+    const action = focusWhenEntriesGo(reason, focusInList);
+    if (action === 'button') button.focus();
+    else if (action === 'blur' && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
+  const close = (reason: ListHideReason = 'own') => {
+    const focusInList = panel.contains(document.activeElement);
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
-    if (refocus && hadFocus) button.focus();
+    moveFocus(reason, focusInList);
   };
   // The narrow-screen menu holding this list closed (ui/menu.ts).
   document.addEventListener(CLOSE_RECENT_LIST_EVENT, () => {
@@ -108,7 +129,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     const items = recentMenuItems(await hooks.list(), (iso) => new Date(iso).toLocaleString());
     if (mine !== fill) return;
     // Redrawing removes a focused row (its Remove button, just pressed).
-    const hadFocus = panel.contains(document.activeElement);
+    const focusInList = panel.contains(document.activeElement);
     panel.replaceChildren();
     if (items.length === 0) {
       const empty = document.createElement('p');
@@ -120,7 +141,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
       for (const item of items) list.append(row(item));
       panel.append(list);
     }
-    if (hadFocus && !panel.hidden) button.focus();
+    if (!panel.hidden) moveFocus('redraw', focusInList);
   };
   const row = (item: RecentItem): HTMLLIElement => {
     const li = document.createElement('li');
@@ -148,11 +169,17 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
       remove.textContent = 'Remove';
       remove.title = 'Delete this kept diagram from the browser';
       remove.addEventListener('click', () => {
-        void hooks.remove(item.key).then((result) => {
-          const msg = removeMessage(result, item.fileName);
-          if (msg) hooks.onMessage(msg);
-          return refill();
-        });
+        void hooks
+          .remove(item.key)
+          .then(
+            (result) => removeMessage(result, item.fileName),
+            () => `${item.fileName} could not be removed.`,
+          )
+          .then((msg) => {
+            if (msg) hooks.onMessage(msg);
+            return refill();
+          })
+          .catch(() => hooks.onMessage('The kept diagrams could not be listed.'));
       });
       li.append(remove);
     }
@@ -166,7 +193,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     void refill();
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!panel.hidden && !wrap.contains(e.target as Node)) close({ refocus: false });
+    if (!panel.hidden && !wrap.contains(e.target as Node)) close('outside-press');
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.hidden) close();

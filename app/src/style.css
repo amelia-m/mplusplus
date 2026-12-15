@@ -664,9 +664,10 @@ g.edge.selected path.edge-path {
   }
 }
 
-/* On the narrowest of those (a small phone), the inspector is 45% of the
-   width: a narrower label column leaves its controls room. */
-@media (max-height: 500px) and (orientation: landscape) and (min-width: 480px) and (max-width: 700px) {
+/* On the narrowest of those (a small phone; below 622 px, 280 / 0.45), the
+   inspector is 45% of the width: a narrower label column leaves its
+   controls room. */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 480px) and (max-width: 622px) {
   .inspector-row { grid-template-columns: 80px minmax(0, 1fr); }
 }
 

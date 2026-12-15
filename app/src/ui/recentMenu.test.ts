@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RecentEntry } from '../state/autosaveController.js';
-import { recentMenuItems, removeMessage } from './recentMenu.js';
+import { focusWhenEntriesGo, recentMenuItems, removeMessage } from './recentMenu.js';
 
 const entry = (fileName: string, owner: RecentEntry['owner'], savedAt: string): RecentEntry => ({
   key: `k.${fileName}`,
@@ -33,5 +33,22 @@ describe('removeMessage', () => {
     expect(removeMessage('removed', 'a.dgm')).toBeNull();
     expect(removeMessage('refused', 'a.dgm')).toMatch(/a\.dgm was not removed/);
     expect(removeMessage('missing', 'a.dgm')).toMatch(/a\.dgm is no longer kept/);
+  });
+});
+
+describe('focusWhenEntriesGo', () => {
+  it('focus on an entry goes back to Open recent when the list closes itself or redraws', () => {
+    expect(focusWhenEntriesGo('own', true)).toBe('button');
+    expect(focusWhenEntriesGo('redraw', true)).toBe('button');
+  });
+
+  it('a press outside lets focus go where the press lands, never left on a hidden entry (regression: Enter could press a hidden Remove)', () => {
+    expect(focusWhenEntriesGo('outside-press', true)).toBe('blur');
+  });
+
+  it('focus elsewhere is left alone', () => {
+    expect(focusWhenEntriesGo('own', false)).toBe('none');
+    expect(focusWhenEntriesGo('redraw', false)).toBe('none');
+    expect(focusWhenEntriesGo('outside-press', false)).toBe('none');
   });
 });
