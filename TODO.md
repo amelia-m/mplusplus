@@ -46,8 +46,35 @@ synthetic fixtures in `dgm/` (see `dgm/README.md`).
 - [x] **Residuals panel shows only the first selected variable's side (same test; done on `fix/flip-residuals-mixed`, 2026-11-04, not yet checked in the browser).** With fb and b1 to b4 selected after a rotation, it showed Right (fb's side) while the indicators were on the left. Decided (Amelia, 2026-11-04, "y"): show "Mixed" when the selected sides differ. `residualSideChoice` (`ui/inspectorValues.ts`) compares the drawn sides (stored, else the layout's); "Mixed" cannot be chosen, and choosing a side applies it to all.
 - [ ] **Recheck: turning a selection and back spreads boxes of different sizes (check later, maybe at beta).** `transformGroup` (`app/src/layout/transform.ts`) stretches spacing by maxW/minH one way and maxH/minW the other, so Rotate ↻ then ↺ returns boxes of one size exactly but spreads a mix of sizes. No fixture mixes sizes today. Amelia, 2026-11-04: "log a note to check later, beta maybe. for now fine".
 - [x] **The view fit can differ for the same state (same test; settled on `feat/zoom-pan`, 2026-11-04, not yet checked in the browser).** Edits no longer refit the view, and the content box is always worked out from the residual and curve geometry last drawn (the gesture-end refit used a separately computed geometry, without the arrow gap, which is the likely cause; not confirmed in the browser). Original note: After residual edits and their undos, with every position, side and curve identical, the viewBox was `-40 -64.24 2523 620.30` instead of the load-time `-40 -71 2432 627.06`; the width seems to include a curve control point. Decide whether the fit should depend only on the state.
-- [ ] **The inspector overflows (same test).** At a 1400 px wide window it shows a horizontal scrollbar, and the Stroke width and Font size values are cut off ("1.", "13").
-- [ ] **The page does not fit narrow screens (seen 2026-11-03).** At about 540 px wide (the browser pane, a phone) the fixed 280 px inspector and the toolbar leave the diagram a thin strip. A public site will get phone visitors: decide a narrow layout (inspector below or collapsible, toolbar wrapping into a menu). Amelia, 2026-11-03: phones are "unlikely" to be common "but worth considering": collapse the toolbar and global panel into a menu ("y"); the inspector as a panel sliding up from the bottom below 800 px is a proposal, lower priority; editing on a phone can come later "unless easy".
+- [x] **The inspector overflows (same test; fixed 2026-12-15 on `claude/tender-davinci-jnpku8`).**
+  The inspector rows' second column was `1fr`, which cannot shrink below a slider's minimum width, so the number box beside it was pushed out; it is now `minmax(0, 1fr)`.
+  Checked in headless Chromium at 1400 px with a node selected: the old rule gave the inspector a horizontal overflow and the new one does not.
+  Original note: At a 1400 px wide window it shows a horizontal scrollbar, and the Stroke width and Font size values are cut off ("1.", "13").
+- [x] **The page does not fit narrow screens (seen 2026-11-03; built 2026-12-15 on `claude/tender-davinci-jnpku8` after Amelia's phone screenshot, "This interface is pretty terrible on mobile").**
+  At 800 px wide or 500 px tall and below (`style.css`), the toolbar and global panel fold into a Menu button in the header (`#menu-toggle` in `main.ts`), which opens over the canvas and scrolls within 75% of the screen.
+  A tap, a main-button click or a swipe on the page around it closes it without reaching what is underneath (so the selection stays), as do Tab out of it, Escape, the screen turning wide, and the canvas showing something new (a diagram opened, from Open recent too, laid out again or fitted); a dialog opened from it (Export) keeps it open, an Open recent list closes with it, and a value typed in it is committed on close (`ui/menuState.ts`, `ui/menu.ts`).
+  Held upright, the inspector sits under the canvas at a fixed 35% of the screen once a file is open, showing its hint while nothing is selected; held sideways on a short screen at least 480 px wide (a phone in landscape, 863 by 360 px, where the old layout left the canvas 2 px tall), it sits beside the canvas as on a wide screen.
+  Neither changes the canvas's size, because a resize refits or moves the view and pulled a node from under the finger as it was selected (found in review).
+  The toast moves to the bottom and lets taps through, so it covers neither the Menu button nor the inspector's controls; buttons are taller on touch screens; pull to refresh is off, so a pull cannot reload the editor by accident.
+  Checked in headless Chromium emulating a Pixel 7 upright (412 px) and sideways, and at 320 px: before, the page laid out about 750 px wide and the browser zoomed out, leaving the canvas 92 px wide; after, it fits the screen, the canvas takes the full width, and its size and view stay the same when a node is selected and when the menu opens.
+  Not checked on a real phone (see the next item).
+  The panel sliding up from the bottom was not built: the inspector simply sits under the canvas.
+  Original note: The page does not fit narrow screens (seen 2026-11-03).
+  At about 540 px wide (the browser pane, a phone) the fixed 280 px inspector and the toolbar leave the diagram a thin strip.
+  A public site will get phone visitors: decide a narrow layout (inspector below or collapsible, toolbar wrapping into a menu).
+  Amelia, 2026-11-03: phones are "unlikely" to be common "but worth considering": collapse the toolbar and global panel into a menu ("y"); the inspector as a panel sliding up from the bottom below 800 px is a proposal, lower priority; editing on a phone can come later "unless easy".
+- [ ] **For Amelia, on her phone: check the narrow layout on the deployed site once it is merged.**
+  Only an emulated Pixel 7 in headless Chromium was checked.
+  Open a demo, open and close the Menu, select a node and change a style in the inspector under the canvas, pinch to zoom, and drag a node; then turn the phone sideways.
+  With the menu open, swipe down on the area below it: the menu should close and the page should not pull to refresh (`overscroll-behavior-y` in `style.css`; emulation cannot show pull-to-refresh).
+  Then tap Menu straight away: it should open.
+  In emulation, with the backdrop's panning turned off, a tap within about half a second of such a swipe sent no click and the menu stayed shut; letting the backdrop pan fixed that there, but it is unchecked on a phone.
+  The backdrop closes the menu only on its own click or on a canceled press (a swipe the browser takes as a pan), so a click never reaches what it covers; a swipe a browser does not pan would leave the menu open until a tap (tracking presses to catch that was tried and dropped: each version could leave an unseen backdrop over the page).
+  Decide: should Undo, Redo, Align, Distribute, Rotate, Flip and Select block also close the menu, as Fit, Re-run layout and opening a file do?
+  Left open now, so several can be pressed in a row, but on a phone the menu covers most of the canvas, so their effect is unseen until the menu is closed.
+  Known: a long press or a two-finger pinch on the area below the open menu also closes it (the browser cancels the press, as for a swipe).
+  Pull to refresh is off on narrow screens even before a file is open (`overscroll-behavior-y` on `html` in `style.css`): say if it should come back there, where an accidental reload loses nothing.
+  Also decide whether the inspector should become the panel sliding up from the bottom proposed on 2026-11-03, or stay under the canvas at a fixed height as built (it takes 35% of the screen even with nothing selected).
 - [ ] **Residuals must be selectable and movable (Amelia, 2026-11-02: "yes you can move them in mplus and we need to add that").** Partly done (2026-11-03, branch `feat/arrange`): the inspector's Residuals panel sets the side (top, right, bottom, left or Auto) for every selected variable, stored per variable in the undo history (`residualSides`), and rotations turn residual sides. Still open: dragging a residual to any angle, a hit area so a residual can be selected on its own, residual style and hide. Needed for parity with Mplus, whose `.mdg` keeps residuals as their own objects (`diagrammer.Residual`). Decided (Amelia, 2026-11-02): a residual can be moved to any angle around its variable ("y"); stored per variable in the undo history like `positions` ("y"); the inspector offers side, style and hide ("y"). Length stays fixed: "not sure we need length to be adjustable. don't build now. might add much later". How Mplus constrains a residual's movement is being read from controlled `.mdg` saves (`_scratch/dgm-save-test/residuals/`).
 - [ ] **Residual arrows and values bypass the style cascade (review of `feat/sem-layout`, 2026-11-02).** `renderResiduals` in `app/src/render/svg.ts` draws them in a fixed color and 12 px font; edge label settings do not reach them and the inspector cannot select them. Decision: style them through the cascade like edges (selectable, with their own overrides), or follow the global label settings only?
 - [ ] **Exogenous latent variances drawn as residual arrows.** The `sem` engine gives a latent's variance (code 5) the same short arrow as a residual (`pcwas_cfa` pwas 0.971); Mplus prints the value beside the circle with no arrow (`pcwas_cfa`, `ex5.1`), Kline draws a two-headed loop (Fig 6.2). Decision: which by default, and whether it becomes a residual style.
@@ -145,6 +172,80 @@ Found by the read-only review of the combined wave-2 branch; the rest of its fin
 - [ ] **Labels away from a dragged node can jump while dragging.** The label pass (D19) runs on every redraw, including each drag frame. Decide: freeze the other labels' offsets during a gesture, or record this as intended in D19.
 - [ ] **Reset styles also clears display names.** Deliberate in the code and its test, but names are content rather than style. Decide whether Reset styles should keep them.
 - [ ] **Mplus may cut long TITLE lines in the `.dgm` but not in the `.out` echo (unchecked).** `dc_tol_cfa_step3.dgm`'s title line ends mid-word; a cut title would give a false "TITLE differs" warning. Check with a `.dgm` and `.out` pair from one run with a long title.
+
+## Design review 2026-12-15: UI suggestions, for Amelia to choose
+
+A design-review subagent (Claude Opus 5.5, contract v1.0) used the app in headless Chromium at 1400 by 900, 1000 by 800 and an emulated Pixel 7 upright and sideways, on `claude/tender-davinci-jnpku8` at `e253f43`.
+Its report, scripts and screenshots were in the session's gitignored `_scratch/design-review/` and are not kept; the lead checked three of its claims (the inspector labels, the toast's `pointer-events`, the loaded-diagram screenshot) and they held.
+Ranked by impact on a first-time user, then a regular one; effort in brackets.
+None is decided: pick the ones to build.
+
+- [ ] **1. The diagram opens too small to read, and zoom is undiscoverable [medium].**
+  After the first demo opens, label text is about 5 px tall on screen at 1400 by 900, 3 px at 1000 by 800 and 2 px on a phone.
+  Zoom works, but the only instructions are the Fit button's hover title, which touch and keyboard users never see.
+  Suggested: zoom controls in a corner of the canvas (minus, a percentage that resets to 100%, plus, Fit), Zoom to selection, and a one-time hint.
+  The fit-on-load policy itself is Amelia's (2026-10-27) and is not changed by this.
+- [ ] **2. After the first file opens, there is no way to open another file or demo [small].**
+  The drop zone, holding the file picker and the demos, stays hidden after a load; on a phone, which cannot drop files, Open recent is then the only way in.
+  Suggested: an Open file button and a Demos drop-down in the toolbar and the phone menu, reusing the picker and `openDemo`.
+  Extends "The file picker disappears after the first load" under Needs a decision.
+- [ ] **3. The first screen hides the demos [small].**
+  The demos sit behind the collapsed "Or click here to select a demo example" while an empty canvas and inspector fill the page.
+  The inspector's hint says "Drop a .dgm file to begin." though `.out` also opens, and the phone drop zone says "Drop" where nothing can be dropped.
+  Suggested: show the demo buttons directly, put the drop zone and demos inside the empty canvas, and say "Open a .dgm or .out file to begin" (and "Tap to choose a file" on touch).
+- [ ] **4. The header and global panel take 28.5% of the height at 1000 by 800 [medium, large as the full menu bar].**
+  The toolbar wraps to three rows and the global panel to three more, leaving the canvas 680 by 474 px.
+  Suggested: fold the global panel into a Display drop-down or a collapsible strip and keep the most used actions on one row.
+  Supports "Options layout proposal, for Amelia to review".
+- [ ] **5. The inspector keeps 280 px with nothing selected [medium].**
+  At 1000 wide it takes about 29% of the width to show one line of hint.
+  Suggested: let the user collapse it to an edge tab (remembered), keeping the user's zoom so the view does not jump.
+- [ ] **6. Controls that do nothing give no sign of it [small].**
+  Before a file is open all 22 toolbar buttons are enabled; Align with nothing selected, Distribute with one node and Redo with nothing to redo do nothing silently, and Undo is never disabled.
+  Suggested: disable what cannot apply (no diagram; Align under 2 nodes; Distribute under 3; empty undo or redo stack) with a title saying what it needs, computed by one tested pure function, or a toast as Select block gives.
+- [ ] **7. The edge inspector does not say which edge is selected or show its numbers [medium].**
+  It reads "EDGES (1)" and lists style controls only.
+  Suggested: a read-only block at its top: `fa -> a1 (BY)`, estimate, SE, CI and p in the current coefficient mode, and whether it counts as significant and by which test; for a node, its residual variance.
+- [ ] **8. Bug, phone (emulated): tapping an edge selects a nearby node [small once confirmed].**
+  On a Pixel 7 emulation, a tap on the middle of the fa to a1 path or its label selected a node; the same clicks on desktop selected the edge.
+  Cause is an inference: Chromium's touch adjustment, with the edge's 14-unit hit stroke about 2 screen px at the phone's fit scale.
+  Check on a real phone; suggested fix: a hit stroke that keeps about 24 screen px whatever the zoom.
+- [ ] **9. Selection is hard to see at the fitted size [small].**
+  A selected node's outline is about 1.3 screen px at 1400 by 900 and changes between two similar blues (`#0369a1` to `#2563eb`); a selected edge's drop shadow scales down with the view.
+  Suggested: a selection halo of constant screen width (`vector-effect: non-scaling-stroke`) in a color no default stroke uses.
+- [ ] **10. Small touch targets in the phone menu and inspector [small].**
+  Checkboxes 13 px, selects 22 px, number boxes 20 px, demo download links 15 px; only buttons grow on touch (`pointer: coarse` in `style.css`), and WCAG 2.2 asks for 24 px at least.
+  Suggested: in that block, inputs and selects at least 40 px tall, larger checkbox labels, and the download links on their own padded row.
+- [ ] **11. Inspector labels are not tied to their controls [small].**
+  `row()` in `app/src/ui/inspector.ts` creates a `<label>` with no `htmlFor`, so 11 of 12 inspector controls have no accessible name and clicking a label does nothing; the file input has no label either.
+  Suggested: ids and `htmlFor` (or wrap the control), names for both halves of a slider pair, and `aria-labelledby` on the file input.
+- [ ] **12. Status messages are not announced [small].**
+  `#toast` and `#notice` have no `role` or `aria-live` (the export dialog's warning already uses `role="status"`); untested with a screen reader.
+  Suggested: `role="status"` on both, `role="alert"` for an error toast.
+- [ ] **13. The diagram cannot be used from the keyboard [small for shortcuts, large for full navigation].**
+  Tab never reaches the canvas, the SVG has no role or label, and with a node selected Escape, the arrow keys and Ctrl+A do nothing.
+  Suggested, in order: Escape clears the selection; arrows nudge it (Shift for a larger step), one undo entry per press; Ctrl or Cmd+A selects all; `role="img"` and an `aria-label` naming the model.
+- [ ] **14. The toast covers toolbar buttons on desktop [small].**
+  "Loaded syn_sem.dgm" sits over Select block at 1400 wide and Distribute Vertical at 1000 wide for 3 s, and `pointer-events: none` is set only in the narrow-screen block, so it probably takes their clicks (inferred from the CSS; a click within 3 s of a load would confirm).
+  Suggested: bottom center of the canvas and `pointer-events: none` at every size.
+- [ ] **15. Phone held sideways: the menu is one long column [small].**
+  At 863 by 360 the menu lays out one group per row, so 755 px of content scrolls in a 269 px window with two thirds of each row empty.
+  Suggested: two or three columns when the menu is wider than about 600 px (`grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))`).
+- [ ] **16. Phone: the notice and the credit take space from the canvas [small; the credit needs Amelia's yes].**
+  Upright the p-value notice is 84 px and the credit 42 px of 839; sideways 46 and 30 px of 360, leaving the canvas 223 px.
+  On load the toast and the notice also say two things about one action.
+  Suggested: on narrow screens show a success notice as a toast and keep only warnings in the bar; move the credit to the bottom of the menu (its placement is Amelia's under the profile's Attribution section).
+- [ ] **17. Input borders are low contrast [small].**
+  `--border` is 1.48:1 on white and 1.42:1 in dark, below WCAG 1.4.11's 3:1 for the boundary of a control; text contrast is fine (lowest 4.55:1).
+  Suggested: a `--control-border` token for inputs and selects, `#64748b` light (4.76:1) and `#94a3b8` dark (5.72:1), keeping `--border` for dividers.
+- [ ] **18. Help lives only in hover titles [small].**
+  What Rotate and Flip act on, what Select block does and how to zoom are only in `title` attributes, and Align and Distribute have none; titles show neither on touch nor on keyboard focus.
+  Suggested: a Help entry in the toolbar and menu listing gestures and shortcuts.
+- [ ] **19. The export dialog does not mark its main action [small].**
+  Cancel and Export look the same (focus does start on Export), and the 64-character SHA-256 is the dialog's most prominent line.
+  Suggested: Export as a primary (accent) button, and the hash shortened to 12 characters with the full value on hover or copy.
+
+Not tested by the review: a real phone or tablet, Safari, Firefox, a screen reader, forced colors, 200% zoom, reduced motion, the PDF print and the contents of exported SVG and PNG files, dropping a file from the system and the phone file picker, the `.out`-only path and the larger fixtures, Open recent with several entries and Remove, and 320 px.
 
 ## Noted, low priority
 

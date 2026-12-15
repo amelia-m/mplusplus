@@ -25,6 +25,7 @@ import { curveLabelHalfWidth, overlayGeometry, overlayPoints, type OverlayGeomet
 import { DEFAULT_EDGE_STYLE, displayNamePairs } from './render/styles.js';
 import { wireSelection } from './render/selection.js';
 import { elementSize, ViewController, wireZoom } from './render/zoom.js';
+import { mountMenu } from './ui/menu.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGlobalPanel } from './ui/globalPanel.js';
 import { mountInspector } from './ui/inspector.js';
@@ -115,11 +116,15 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app element missing from index.html');
 
 app.innerHTML = `
-  <header class="app-header">
+  <header id="app-top" class="app-header">
     <h1>mplusplus</h1>
-    <div id="toolbar"></div>
+    <button type="button" id="menu-toggle" class="btn menu-toggle" aria-expanded="false" aria-controls="menu">Menu</button>
+    <div id="menu" class="menu">
+      <div id="toolbar"></div>
+      <div id="global-panel"></div>
+    </div>
   </header>
-  <div id="global-panel"></div>
+  <div id="menu-backdrop" class="menu-backdrop" hidden></div>
   <div id="dropzone" class="dropzone">
     <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
     <input type="file" id="filepicker" accept=".dgm,.out" />
@@ -157,6 +162,14 @@ const inspectorHost = document.querySelector<HTMLElement>('#inspector')!;
 const toastHost = document.querySelector<HTMLDivElement>('#toast')!;
 const notice = document.querySelector<HTMLDivElement>('#notice')!;
 
+// On a narrow or short screen the toolbar and global panel fold into a menu
+// that opens over the canvas from the Menu button (ui/menu.ts).
+const menu = mountMenu({
+  header: document.querySelector<HTMLElement>('#app-top')!,
+  toggle: document.querySelector<HTMLButtonElement>('#menu-toggle')!,
+  backdrop: document.querySelector<HTMLDivElement>('#menu-backdrop')!,
+});
+
 const { edgesG, nodesG, captionG, marqueeG, defsG } = setupSvg(svg);
 /**
  * The canvas view: zoom, pan and when to fit (`render/zoom.ts`). It is a
@@ -181,6 +194,9 @@ updateView();
 function relayout(): void {
   const graph = useStore.getState().graph;
   if (!graph) return;
+  // On a narrow screen, the open menu would hide the new layout. Closed
+  // now, not once the layout is done, so a menu opened meanwhile stays.
+  menu.canvasChanged();
   runLayout(graph)
     .then(redraw)
     .catch((err: unknown) => {
@@ -195,6 +211,7 @@ mountToolbar(toolbarHost, {
   onFit: () => {
     view.requestFit();
     updateView();
+    menu.canvasChanged();
   },
   onMessage: (text) => toast(text),
   onExport: (kind) => {
@@ -426,6 +443,7 @@ document.querySelector('#notice-open')!.addEventListener('click', () => {
  * neither can install in the middle of the other.
  */
 function openKept(session: SavedSession): Promise<void> {
+  menu.canvasChanged();
   return enqueueLoad(() => restore(session, 'offered'));
 }
 
@@ -541,6 +559,7 @@ let loadQueue: Promise<unknown> = Promise.resolve();
  * its own, and two `.dgm` files cannot finish out of order.
  */
 function handleFile(file: File): Promise<boolean> {
+  menu.canvasChanged();
   return enqueueLoad(() => loadFile(file));
 }
 
