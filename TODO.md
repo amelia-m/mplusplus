@@ -173,6 +173,80 @@ Found by the read-only review of the combined wave-2 branch; the rest of its fin
 - [ ] **Reset styles also clears display names.** Deliberate in the code and its test, but names are content rather than style. Decide whether Reset styles should keep them.
 - [ ] **Mplus may cut long TITLE lines in the `.dgm` but not in the `.out` echo (unchecked).** `dc_tol_cfa_step3.dgm`'s title line ends mid-word; a cut title would give a false "TITLE differs" warning. Check with a `.dgm` and `.out` pair from one run with a long title.
 
+## Design review 2026-12-15: UI suggestions, for Amelia to choose
+
+A design-review subagent (Claude Opus 5.5, contract v1.0) used the app in headless Chromium at 1400 by 900, 1000 by 800 and an emulated Pixel 7 upright and sideways, on `claude/tender-davinci-jnpku8` at `e253f43`.
+Its report, scripts and screenshots were in the session's gitignored `_scratch/design-review/` and are not kept; the lead checked three of its claims (the inspector labels, the toast's `pointer-events`, the loaded-diagram screenshot) and they held.
+Ranked by impact on a first-time user, then a regular one; effort in brackets.
+None is decided: pick the ones to build.
+
+- [ ] **1. The diagram opens too small to read, and zoom is undiscoverable [medium].**
+  After the first demo opens, label text is about 5 px tall on screen at 1400 by 900, 3 px at 1000 by 800 and 2 px on a phone.
+  Zoom works, but the only instructions are the Fit button's hover title, which touch and keyboard users never see.
+  Suggested: zoom controls in a corner of the canvas (minus, a percentage that resets to 100%, plus, Fit), Zoom to selection, and a one-time hint.
+  The fit-on-load policy itself is Amelia's (2026-10-27) and is not changed by this.
+- [ ] **2. After the first file opens, there is no way to open another file or demo [small].**
+  The drop zone, holding the file picker and the demos, stays hidden after a load; on a phone, which cannot drop files, Open recent is then the only way in.
+  Suggested: an Open file button and a Demos drop-down in the toolbar and the phone menu, reusing the picker and `openDemo`.
+  Extends "The file picker disappears after the first load" under Needs a decision.
+- [ ] **3. The first screen hides the demos [small].**
+  The demos sit behind the collapsed "Or click here to select a demo example" while an empty canvas and inspector fill the page.
+  The inspector's hint says "Drop a .dgm file to begin." though `.out` also opens, and the phone drop zone says "Drop" where nothing can be dropped.
+  Suggested: show the demo buttons directly, put the drop zone and demos inside the empty canvas, and say "Open a .dgm or .out file to begin" (and "Tap to choose a file" on touch).
+- [ ] **4. The header and global panel take 28.5% of the height at 1000 by 800 [medium, large as the full menu bar].**
+  The toolbar wraps to three rows and the global panel to three more, leaving the canvas 680 by 474 px.
+  Suggested: fold the global panel into a Display drop-down or a collapsible strip and keep the most used actions on one row.
+  Supports "Options layout proposal, for Amelia to review".
+- [ ] **5. The inspector keeps 280 px with nothing selected [medium].**
+  At 1000 wide it takes about 29% of the width to show one line of hint.
+  Suggested: let the user collapse it to an edge tab (remembered), keeping the user's zoom so the view does not jump.
+- [ ] **6. Controls that do nothing give no sign of it [small].**
+  Before a file is open all 22 toolbar buttons are enabled; Align with nothing selected, Distribute with one node and Redo with nothing to redo do nothing silently, and Undo is never disabled.
+  Suggested: disable what cannot apply (no diagram; Align under 2 nodes; Distribute under 3; empty undo or redo stack) with a title saying what it needs, computed by one tested pure function, or a toast as Select block gives.
+- [ ] **7. The edge inspector does not say which edge is selected or show its numbers [medium].**
+  It reads "EDGES (1)" and lists style controls only.
+  Suggested: a read-only block at its top: `fa -> a1 (BY)`, estimate, SE, CI and p in the current coefficient mode, and whether it counts as significant and by which test; for a node, its residual variance.
+- [ ] **8. Bug, phone (emulated): tapping an edge selects a nearby node [small once confirmed].**
+  On a Pixel 7 emulation, a tap on the middle of the fa to a1 path or its label selected a node; the same clicks on desktop selected the edge.
+  Cause is an inference: Chromium's touch adjustment, with the edge's 14-unit hit stroke about 2 screen px at the phone's fit scale.
+  Check on a real phone; suggested fix: a hit stroke that keeps about 24 screen px whatever the zoom.
+- [ ] **9. Selection is hard to see at the fitted size [small].**
+  A selected node's outline is about 1.3 screen px at 1400 by 900 and changes between two similar blues (`#0369a1` to `#2563eb`); a selected edge's drop shadow scales down with the view.
+  Suggested: a selection halo of constant screen width (`vector-effect: non-scaling-stroke`) in a color no default stroke uses.
+- [ ] **10. Small touch targets in the phone menu and inspector [small].**
+  Checkboxes 13 px, selects 22 px, number boxes 20 px, demo download links 15 px; only buttons grow on touch (`pointer: coarse` in `style.css`), and WCAG 2.2 asks for 24 px at least.
+  Suggested: in that block, inputs and selects at least 40 px tall, larger checkbox labels, and the download links on their own padded row.
+- [ ] **11. Inspector labels are not tied to their controls [small].**
+  `row()` in `app/src/ui/inspector.ts` creates a `<label>` with no `htmlFor`, so 11 of 12 inspector controls have no accessible name and clicking a label does nothing; the file input has no label either.
+  Suggested: ids and `htmlFor` (or wrap the control), names for both halves of a slider pair, and `aria-labelledby` on the file input.
+- [ ] **12. Status messages are not announced [small].**
+  `#toast` and `#notice` have no `role` or `aria-live` (the export dialog's warning already uses `role="status"`); untested with a screen reader.
+  Suggested: `role="status"` on both, `role="alert"` for an error toast.
+- [ ] **13. The diagram cannot be used from the keyboard [small for shortcuts, large for full navigation].**
+  Tab never reaches the canvas, the SVG has no role or label, and with a node selected Escape, the arrow keys and Ctrl+A do nothing.
+  Suggested, in order: Escape clears the selection; arrows nudge it (Shift for a larger step), one undo entry per press; Ctrl or Cmd+A selects all; `role="img"` and an `aria-label` naming the model.
+- [ ] **14. The toast covers toolbar buttons on desktop [small].**
+  "Loaded syn_sem.dgm" sits over Select block at 1400 wide and Distribute Vertical at 1000 wide for 3 s, and `pointer-events: none` is set only in the narrow-screen block, so it probably takes their clicks (inferred from the CSS; a click within 3 s of a load would confirm).
+  Suggested: bottom center of the canvas and `pointer-events: none` at every size.
+- [ ] **15. Phone held sideways: the menu is one long column [small].**
+  At 863 by 360 the menu lays out one group per row, so 755 px of content scrolls in a 269 px window with two thirds of each row empty.
+  Suggested: two or three columns when the menu is wider than about 600 px (`grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))`).
+- [ ] **16. Phone: the notice and the credit take space from the canvas [small; the credit needs Amelia's yes].**
+  Upright the p-value notice is 84 px and the credit 42 px of 839; sideways 46 and 30 px of 360, leaving the canvas 223 px.
+  On load the toast and the notice also say two things about one action.
+  Suggested: on narrow screens show a success notice as a toast and keep only warnings in the bar; move the credit to the bottom of the menu (its placement is Amelia's under the profile's Attribution section).
+- [ ] **17. Input borders are low contrast [small].**
+  `--border` is 1.48:1 on white and 1.42:1 in dark, below WCAG 1.4.11's 3:1 for the boundary of a control; text contrast is fine (lowest 4.55:1).
+  Suggested: a `--control-border` token for inputs and selects, `#64748b` light (4.76:1) and `#94a3b8` dark (5.72:1), keeping `--border` for dividers.
+- [ ] **18. Help lives only in hover titles [small].**
+  What Rotate and Flip act on, what Select block does and how to zoom are only in `title` attributes, and Align and Distribute have none; titles show neither on touch nor on keyboard focus.
+  Suggested: a Help entry in the toolbar and menu listing gestures and shortcuts.
+- [ ] **19. The export dialog does not mark its main action [small].**
+  Cancel and Export look the same (focus does start on Export), and the 64-character SHA-256 is the dialog's most prominent line.
+  Suggested: Export as a primary (accent) button, and the hash shortened to 12 characters with the full value on hover or copy.
+
+Not tested by the review: a real phone or tablet, Safari, Firefox, a screen reader, forced colors, 200% zoom, reduced motion, the PDF print and the contents of exported SVG and PNG files, dropping a file from the system and the phone file picker, the `.out`-only path and the larger fixtures, Open recent with several entries and Remove, and 320 px.
+
 ## Noted, low priority
 
 - Arrowhead marker ids could collide for non-hex colors (`rgb(1,11,1)` vs `rgb(11,1,1)`); color inputs appear to produce only hex. `app/src/render/svg.ts`.
