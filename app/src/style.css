@@ -662,6 +662,9 @@ g.edge.selected path.edge-path {
     width: min(280px, 45vw);
     height: auto;
   }
+  /* A narrower label column leaves the controls room at 45% of a small
+     phone's width. */
+  .inspector-row { grid-template-columns: 80px minmax(0, 1fr); }
 }
 
 /* Touch: buttons big enough to tap. */
