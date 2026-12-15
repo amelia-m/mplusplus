@@ -98,6 +98,9 @@ html, body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* A phone's address bar comes and goes: the dynamic height keeps the
+     page to what is visible. */
+  height: 100dvh;
 }
 
 .app-header {
@@ -125,6 +128,7 @@ html, body {
 
 .toolbar-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
@@ -166,6 +170,7 @@ html, body {
 
 .global-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 0 6px;
@@ -185,6 +190,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  /* A control wraps to the next line whole, rather than squeezing its
+     label onto several lines. */
+  white-space: nowrap;
 }
 
 .global-control select,
@@ -286,6 +294,7 @@ html, body {
 
 .notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0 16px;
@@ -374,7 +383,9 @@ html, body {
 
 .inspector-row {
   display: grid;
-  grid-template-columns: 100px 1fr;
+  /* minmax(0, ...): a slider and its number box share the column instead
+     of pushing the number box out of the panel. */
+  grid-template-columns: 100px minmax(0, 1fr);
   gap: 6px;
   align-items: center;
   margin-bottom: 6px;
@@ -444,7 +455,7 @@ g.edge.selected path.edge-path {
 /* Export (render/export.ts, ui/exportDialog.ts): the dialog, and the print
    sheet a PDF export shows alone on the page. */
 .export-dialog {
-  max-width: 520px;
+  max-width: min(520px, calc(100vw - 32px));
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--panel);
@@ -521,6 +532,96 @@ g.edge.selected path.edge-path {
 .recent-menu-panel li + li { border-top: 1px solid var(--border); }
 .recent-menu-text { flex: 1; overflow-wrap: anywhere; }
 .recent-menu-empty { margin: 4px; font-size: 12px; color: var(--muted); }
+
+/* The Menu button (main.ts) is for narrow screens only. */
+.menu-toggle { display: none; }
+
+/* Narrow screens (a phone, a narrow window; Amelia, 2026-11-03: fold the
+   toolbar and global panel into a menu). The toolbar and global panel show
+   only while the menu is open, stacked and scrolling within the top of the
+   page; the inspector goes under the canvas, only while something is
+   selected, so the canvas keeps the rest of the screen. */
+@media (max-width: 800px) {
+  .app-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .menu-toggle {
+    display: inline-block;
+    margin-left: auto;
+  }
+  .app-top:not(.menu-open) #toolbar,
+  .app-top:not(.menu-open) #global-panel { display: none; }
+  .app-top.menu-open {
+    max-height: 55vh;
+    max-height: 55dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-bottom: 1px solid var(--border);
+  }
+  .toolbar {
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .toolbar-group,
+  .global-group {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 6px 0;
+    gap: 6px;
+  }
+  .toolbar-group:first-child { border-top: 0; }
+  .toolbar-group-label,
+  .global-group-label {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  .global-panel {
+    flex-direction: column;
+    gap: 0;
+    padding: 0 8px 4px;
+  }
+  .dropzone { margin: 8px; }
+  .notice { margin: 0 8px; }
+  .main-area {
+    flex-direction: column;
+    padding: 8px;
+  }
+  .canvas-wrap { min-height: 120px; }
+  /* The inspector scrolls, so it gives way first when the open menu
+     leaves little room. */
+  .inspector {
+    width: auto;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 40vh;
+    max-height: 40dvh;
+  }
+  .inspector.empty { display: none; }
+  .app-credit {
+    padding: 0 8px 6px;
+    font-size: 10px;
+  }
+  /* At the bottom, clear of the Menu button. */
+  .toast {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    text-align: center;
+  }
+}
+
+/* Touch: buttons big enough to tap. */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 32px;
+    padding: 6px 10px;
+  }
+}
 
 #print-sheet { display: none; }
 

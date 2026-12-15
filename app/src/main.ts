@@ -115,11 +115,14 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app element missing from index.html');
 
 app.innerHTML = `
-  <header class="app-header">
-    <h1>mplusplus</h1>
-    <div id="toolbar"></div>
-  </header>
-  <div id="global-panel"></div>
+  <div id="app-top" class="app-top">
+    <header class="app-header">
+      <h1>mplusplus</h1>
+      <button type="button" id="menu-toggle" class="btn menu-toggle" aria-expanded="false" aria-controls="toolbar global-panel">Menu</button>
+      <div id="toolbar"></div>
+    </header>
+    <div id="global-panel"></div>
+  </div>
   <div id="dropzone" class="dropzone">
     <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
     <input type="file" id="filepicker" accept=".dgm,.out" />
@@ -156,6 +159,25 @@ const globalHost = document.querySelector<HTMLDivElement>('#global-panel')!;
 const inspectorHost = document.querySelector<HTMLElement>('#inspector')!;
 const toastHost = document.querySelector<HTMLDivElement>('#toast')!;
 const notice = document.querySelector<HTMLDivElement>('#notice')!;
+
+// On a narrow screen (style.css, max-width 800px) the toolbar and global
+// panel fold into a menu under the Menu button; on a wide one the button is
+// hidden and both are always shown, whatever the button last set.
+const appTop = document.querySelector<HTMLDivElement>('#app-top')!;
+const menuToggle = document.querySelector<HTMLButtonElement>('#menu-toggle')!;
+const setMenuOpen = (open: boolean): void => {
+  appTop.classList.toggle('menu-open', open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.textContent = open ? 'Close menu' : 'Menu';
+};
+menuToggle.addEventListener('click', () => setMenuOpen(!appTop.classList.contains('menu-open')));
+appTop.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !appTop.classList.contains('menu-open')) return;
+  // An open Open recent list takes this Escape for itself (ui/recentMenu.ts).
+  if (appTop.querySelector('.recent-menu-panel:not([hidden])')) return;
+  setMenuOpen(false);
+  menuToggle.focus();
+});
 
 const { edgesG, nodesG, captionG, marqueeG, defsG } = setupSvg(svg);
 /**
