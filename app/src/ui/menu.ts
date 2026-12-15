@@ -27,6 +27,10 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   const isOpen = () => header.classList.contains('menu-open');
   const menu = header.querySelector('.menu');
   const focusInMenu = () => menu?.contains(document.activeElement) ?? false;
+  // Whether focus was in the menu when the backdrop was pressed: the Open
+  // recent list lets go of focus on that press (ui/recentMenu.ts), before
+  // the click that closes the menu.
+  let focusInMenuAtBackdropPress = false;
 
   const apply = (event: MenuEvent): void => {
     const was = isOpen();
@@ -39,7 +43,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       event,
     );
     if (open === was) return;
-    const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu());
+    const focusWasInMenu = focusInMenu() || (event.kind === 'backdrop' && focusInMenuAtBackdropPress);
+    const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusWasInMenu);
     if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // An Open recent list left open would show again with the menu.
     if (!open) document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
@@ -57,6 +62,7 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   // no click: the browser takes it as a pan and cancels the pointer, and no
   // click follows a cancel. (A swipe a browser does not pan leaves the menu
   // open until a tap: a nuisance, never a click on something unseen.)
+  backdrop.addEventListener('pointerdown', () => (focusInMenuAtBackdropPress = focusInMenu()));
   backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
   backdrop.addEventListener('pointercancel', () => apply({ kind: 'backdrop' }));
   header.addEventListener('focusout', (e) => {

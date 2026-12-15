@@ -143,6 +143,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     }
     if (!panel.hidden) moveFocus('redraw', focusInList);
   };
+  const refillOrSay = (): Promise<void> => refill().catch(() => hooks.onMessage('The kept diagrams could not be listed.'));
   const row = (item: RecentItem): HTMLLIElement => {
     const li = document.createElement('li');
     const text = document.createElement('span');
@@ -177,9 +178,8 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
           )
           .then((msg) => {
             if (msg) hooks.onMessage(msg);
-            return refill();
-          })
-          .catch(() => hooks.onMessage('The kept diagrams could not be listed.'));
+            return refillOrSay();
+          });
       });
       li.append(remove);
     }
@@ -190,7 +190,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     if (!panel.hidden) return close();
     panel.hidden = false;
     button.setAttribute('aria-expanded', 'true');
-    void refill();
+    void refillOrSay();
   });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.hidden && !wrap.contains(e.target as Node)) close('outside-press');
