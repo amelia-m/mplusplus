@@ -20,12 +20,36 @@ export type MenuEvent =
   /** The Menu button. */
   | { kind: 'toggle' }
   | { kind: 'escape' }
-  /** A press on the backdrop behind the open menu. */
+  /**
+   * The backdrop behind the open menu was clicked (main button), or a swipe
+   * on it ended (`isBackdropSwipe`, or the browser canceled the pointer).
+   */
   | { kind: 'backdrop' }
   /** Focus left the header for another element (not for nowhere). */
   | { kind: 'focus-left'; toDialog: boolean }
-  /** The window was resized; `narrow` is whether the menu layout applies. */
+  /** The Menu button was shown or hidden: `narrow` is whether the menu layout applies. */
   | { kind: 'layout'; narrow: boolean };
+
+/**
+ * How far a touch or pen must move, in CSS pixels, before its release on the
+ * backdrop counts as a swipe. Beyond a browser's tap distance, so no click
+ * follows that release to land under the backdrop once it is hidden.
+ */
+export const BACKDROP_SWIPE_DISTANCE = 32;
+
+/**
+ * Whether a release on the backdrop ends a swipe that closes the menu: a
+ * touch or pen that moved `BACKDROP_SWIPE_DISTANCE` or more since its press
+ * there. A mouse closes it by a click instead.
+ */
+export function isBackdropSwipe(
+  pointerType: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean {
+  if (pointerType === 'mouse') return false;
+  return Math.hypot(to.x - from.x, to.y - from.y) >= BACKDROP_SWIPE_DISTANCE;
+}
 
 /** Whether the menu is open after `event`. */
 export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
