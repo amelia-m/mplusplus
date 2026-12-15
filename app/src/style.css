@@ -552,6 +552,8 @@ g.edge.selected path.edge-path {
    canvas's size: a resize would refit or move the view (render/zoom.ts),
    pulling a node from under the finger as it is selected. */
 @media (max-width: 800px), (max-height: 500px) {
+  /* A swipe down (on the menu's backdrop, say) does not pull to refresh. */
+  html { overscroll-behavior-y: none; }
   .app-header {
     position: relative;
     z-index: 30;
@@ -563,7 +565,7 @@ g.edge.selected path.edge-path {
     margin-left: auto;
   }
   .menu { display: none; }
-  /* Takes the press that closes the menu, so it does not also select or
+  /* Takes the tap that closes the menu, so it does not also select or
      clear on the canvas. */
   .menu-backdrop:not([hidden]) {
     display: block;

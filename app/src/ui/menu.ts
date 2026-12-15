@@ -43,16 +43,13 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
-  // On release, so a swipe closes it as well as a tap: the browser takes a
-  // swipe as a scroll and cancels the pointer, which closes it too. (With
-  // touch-action: none on the backdrop, a tap soon after such a swipe sent
-  // no click in Chromium.) The backdrop is hidden by then, so the click a
-  // tap sends would land on whatever is under it (the notice's Discard
-  // button): canceling the touchend stops that click. (A mouse click was
-  // seen to go to the backdrop itself, in Chromium.)
-  backdrop.addEventListener('pointerup', () => apply({ kind: 'backdrop' }));
+  // A click (press and release both on the backdrop, main button) closes
+  // it, and the backdrop is still there to take the click, so nothing under
+  // it (the notice's Discard button) gets it. A swipe is taken by the
+  // browser as a scroll, which cancels the pointer and sends no click: the
+  // cancel closes it.
+  backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
   backdrop.addEventListener('pointercancel', () => apply({ kind: 'backdrop' }));
-  backdrop.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
   header.addEventListener('focusout', (e) => {
     const to = e.relatedTarget;
     if (!(to instanceof Element) || header.contains(to)) return;
@@ -68,8 +65,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
     true,
   );
   // The menu layout applies while style.css shows the Menu button, so the
-  // breakpoint is written in one place only.
-  window.addEventListener('resize', () => {
-    apply({ kind: 'layout', narrow: getComputedStyle(toggle).display !== 'none' });
-  });
+  // breakpoint is written in one place only. The button's box changes size
+  // when it is shown or hidden, which is when this needs to run.
+  new ResizeObserver(() => {
+    apply({ kind: 'layout', narrow: toggle.getClientRects().length > 0 });
+  }).observe(toggle);
 }
