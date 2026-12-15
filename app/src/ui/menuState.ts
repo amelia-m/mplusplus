@@ -21,8 +21,8 @@ export type MenuEvent =
   | { kind: 'toggle' }
   | { kind: 'escape' }
   /**
-   * The backdrop behind the open menu was clicked (main button), or a swipe
-   * on it ended (`isBackdropSwipe`, or the browser canceled the pointer).
+   * A press on the backdrop behind the open menu ended: released (a tap, a
+   * click, a swipe) or canceled (a swipe the browser takes as a pan).
    */
   | { kind: 'backdrop' }
   /** Focus left the header for another element (not for nowhere). */
@@ -31,25 +31,12 @@ export type MenuEvent =
   | { kind: 'layout'; narrow: boolean };
 
 /**
- * How far a touch or pen must move, in CSS pixels, before its release on the
- * backdrop counts as a swipe. Beyond a browser's tap distance, so no click
- * follows that release to land under the backdrop once it is hidden.
+ * How long, in milliseconds, the backdrop stays after a press on it closed
+ * the menu, unless a click reaches it first (`ui/menu.ts`): long enough for
+ * the click a browser sends after a release, which must not land on what the
+ * backdrop covers.
  */
-export const BACKDROP_SWIPE_DISTANCE = 32;
-
-/**
- * Whether a release on the backdrop ends a swipe that closes the menu: a
- * touch or pen that moved `BACKDROP_SWIPE_DISTANCE` or more since its press
- * there. A mouse closes it by a click instead.
- */
-export function isBackdropSwipe(
-  pointerType: string,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-): boolean {
-  if (pointerType === 'mouse') return false;
-  return Math.hypot(to.x - from.x, to.y - from.y) >= BACKDROP_SWIPE_DISTANCE;
-}
+export const BACKDROP_LINGER_MS = 400;
 
 /** Whether the menu is open after `event`. */
 export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {

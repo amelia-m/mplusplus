@@ -2,19 +2,36 @@
  * The narrow-screen menu's DOM wiring. Which events open and close it is
  * decided by `nextMenuOpen` (`ui/menuState.ts`); the layout is `style.css`'s.
  */
-import { isBackdropSwipe, nextMenuOpen, type MenuEvent } from './menuState.js';
+import { BACKDROP_LINGER_MS, nextMenuOpen, type MenuEvent } from './menuState.js';
 import { CLOSE_RECENT_LIST_EVENT } from './recentMenu.js';
 
 export interface MenuElements {
   /** The header holding the Menu button and the menu; gets `menu-open`. */
   header: HTMLElement;
   toggle: HTMLButtonElement;
-  /** The backdrop behind the open menu: a click or swipe there closes the menu without reaching the canvas. */
+  /** The backdrop behind the open menu: a tap, click or swipe there closes the menu without reaching the canvas. */
   backdrop: HTMLElement;
 }
 
 export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
   const isOpen = () => header.classList.contains('menu-open');
+
+  // Pointers pressed on the backdrop with the main button, by id.
+  const presses = new Set<number>();
+  let lingerTimer: number | undefined;
+  const hideBackdrop = (): void => {
+    window.clearTimeout(lingerTimer);
+    presses.clear();
+    backdrop.hidden = true;
+  };
+  // After a press on the backdrop closes the menu, the backdrop stays (it is
+  // transparent) until the click that may follow the release reaches it, or
+  // for a moment if none does: whatever is under it (the notice's Discard
+  // button) never gets that click, in any browser.
+  const lingerThenHide = (): void => {
+    window.clearTimeout(lingerTimer);
+    lingerTimer = window.setTimeout(hideBackdrop, BACKDROP_LINGER_MS);
+  };
 
   const apply = (event: MenuEvent, focusToggle = false): void => {
     const was = isOpen();
@@ -36,29 +53,35 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): void {
       document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
     }
     header.classList.toggle('menu-open', open);
-    backdrop.hidden = !open;
+    if (open) {
+      window.clearTimeout(lingerTimer);
+      backdrop.hidden = false;
+    } else if (event.kind !== 'backdrop') {
+      hideBackdrop();
+    }
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Close menu' : 'Menu';
     if (!open && focusToggle) toggle.focus();
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
-  // A click (press and release both on the backdrop, main button only)
-  // closes it, and the backdrop is still there to take the click, so
-  // nothing under it (the notice's Discard button) gets it. A swipe sends
-  // no click: the browser takes it as a pan and cancels the pointer, or, if
-  // it does not, the release ends a swipe (isBackdropSwipe); either closes it.
-  backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
-  const presses = new Map<number, { x: number; y: number }>();
-  backdrop.addEventListener('pointercancel', (e) => {
-    presses.delete(e.pointerId);
-    apply({ kind: 'backdrop' });
+  // A press with the main button on the backdrop closes the menu when it
+  // ends: released (a tap, a click, a swipe the browser does not pan) or
+  // canceled (a swipe it pans). A press begun in the menu, or with another
+  // button, does not.
+  backdrop.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) presses.add(e.pointerId);
   });
-  backdrop.addEventListener('pointerdown', (e) => presses.set(e.pointerId, { x: e.clientX, y: e.clientY }));
-  backdrop.addEventListener('pointerup', (e) => {
-    const from = presses.get(e.pointerId);
-    presses.delete(e.pointerId);
-    if (from && isBackdropSwipe(e.pointerType, from, { x: e.clientX, y: e.clientY })) apply({ kind: 'backdrop' });
+  const endPress = (e: PointerEvent): void => {
+    if (!presses.delete(e.pointerId)) return;
+    apply({ kind: 'backdrop' });
+    lingerThenHide();
+  };
+  backdrop.addEventListener('pointerup', endPress);
+  backdrop.addEventListener('pointercancel', endPress);
+  backdrop.addEventListener('click', () => {
+    if (isOpen()) apply({ kind: 'backdrop' });
+    hideBackdrop();
   });
   header.addEventListener('focusout', (e) => {
     const to = e.relatedTarget;
