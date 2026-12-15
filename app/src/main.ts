@@ -25,6 +25,7 @@ import { curveLabelHalfWidth, overlayGeometry, overlayPoints, type OverlayGeomet
 import { DEFAULT_EDGE_STYLE, displayNamePairs } from './render/styles.js';
 import { wireSelection } from './render/selection.js';
 import { elementSize, ViewController, wireZoom } from './render/zoom.js';
+import { mountMenu } from './ui/menu.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGlobalPanel } from './ui/globalPanel.js';
 import { mountInspector } from './ui/inspector.js';
@@ -123,6 +124,7 @@ app.innerHTML = `
       <div id="global-panel"></div>
     </div>
   </header>
+  <div id="menu-backdrop" class="menu-backdrop" hidden></div>
   <div id="dropzone" class="dropzone">
     <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
     <input type="file" id="filepicker" accept=".dgm,.out" />
@@ -160,39 +162,13 @@ const inspectorHost = document.querySelector<HTMLElement>('#inspector')!;
 const toastHost = document.querySelector<HTMLDivElement>('#toast')!;
 const notice = document.querySelector<HTMLDivElement>('#notice')!;
 
-// On a narrow or short screen (style.css: at most 800px wide or 500px tall)
-// the toolbar and global panel fold into a menu that opens over the canvas
-// from the Menu button; on a larger one the button is hidden and both are
-// always shown, whatever the button last set.
-const appTop = document.querySelector<HTMLElement>('#app-top')!;
-const menuToggle = document.querySelector<HTMLButtonElement>('#menu-toggle')!;
-const setMenuOpen = (open: boolean): void => {
-  appTop.classList.toggle('menu-open', open);
-  menuToggle.setAttribute('aria-expanded', String(open));
-  menuToggle.textContent = open ? 'Close menu' : 'Menu';
-};
-menuToggle.addEventListener('click', () => setMenuOpen(!appTop.classList.contains('menu-open')));
-// The open menu covers the canvas: a press anywhere outside the header, or
-// Tab moving focus out of it, closes it (a press goes on to do its usual
-// work, as for the Open recent list).
-document.addEventListener('pointerdown', (e) => {
-  if (appTop.classList.contains('menu-open') && !appTop.contains(e.target as Node)) setMenuOpen(false);
+// On a narrow or short screen the toolbar and global panel fold into a menu
+// that opens over the canvas from the Menu button (ui/menu.ts).
+mountMenu({
+  header: document.querySelector<HTMLElement>('#app-top')!,
+  toggle: document.querySelector<HTMLButtonElement>('#menu-toggle')!,
+  backdrop: document.querySelector<HTMLDivElement>('#menu-backdrop')!,
 });
-appTop.addEventListener('focusout', (e) => {
-  const to = e.relatedTarget as Node | null;
-  if (to && !appTop.contains(to)) setMenuOpen(false);
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || !appTop.classList.contains('menu-open')) return;
-  // On a wide screen the button is hidden and the menu is not a menu.
-  if (menuToggle.offsetParent === null) return;
-  // An open Open recent list takes this Escape for itself (ui/recentMenu.ts);
-  // this listener captures, so it sees the list before that one closes it.
-  // So does an open dialog (the export dialog, opened from the menu).
-  if (appTop.querySelector('.recent-menu-panel:not([hidden])') || document.querySelector('dialog[open]')) return;
-  setMenuOpen(false);
-  menuToggle.focus();
-}, true);
 
 const { edgesG, nodesG, captionG, marqueeG, defsG } = setupSvg(svg);
 /**
