@@ -573,6 +573,9 @@ g.edge.selected path.edge-path {
     position: fixed;
     inset: 0;
     z-index: 29;
+    /* Pans (a swipe closes the menu) but waits for no double tap, so a
+       tap's click comes at once (BACKDROP_LINGER_MS). */
+    touch-action: manipulation;
   }
   .app-header.menu-open .menu {
     display: block;

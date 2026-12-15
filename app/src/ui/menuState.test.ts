@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMenuOpen, type MenuState } from './menuState.js';
+import { BACKDROP_HIDDEN, backdropStep, nextMenuOpen, type BackdropInput, type BackdropState, type MenuState } from './menuState.js';
 
 const open: MenuState = { open: true, recentListOpen: false, dialogOpen: false };
 const closed: MenuState = { ...open, open: false };
@@ -36,5 +36,84 @@ describe('nextMenuOpen', () => {
   it('a screen turning wide closes it, so it does not reappear when narrowed again', () => {
     expect(nextMenuOpen(open, { kind: 'layout', narrow: false })).toBe(false);
     expect(nextMenuOpen(open, { kind: 'layout', narrow: true })).toBe(true);
+  });
+});
+
+/** Runs `inputs` from `state`, returning the last step and every closeMenu asked for. */
+function run(state: BackdropState, ...inputs: BackdropInput[]) {
+  let last = { state, closeMenu: false, timer: 'keep' as 'arm' | 'clear' | 'keep' };
+  const closes: boolean[] = [];
+  for (const input of inputs) {
+    last = backdropStep(last.state, input);
+    closes.push(last.closeMenu);
+  }
+  return { ...last, closes };
+}
+
+describe('backdropStep', () => {
+  const opened = backdropStep(BACKDROP_HIDDEN, { kind: 'menu-opened' }).state;
+  const press = (pointerId = 1, onBackdrop = true, mainButton = true): BackdropInput => ({ kind: 'press', pointerId, onBackdrop, mainButton });
+  const release = (pointerId = 1, onBackdrop = true): BackdropInput => ({ kind: 'release', pointerId, onBackdrop });
+
+  it('shows the backdrop with the menu, and hides it at once when the menu closes another way', () => {
+    expect(opened).toEqual({ shown: true, menuOpen: true, presses: [] });
+    expect(backdropStep(opened, { kind: 'menu-closed' })).toEqual({ state: BACKDROP_HIDDEN, closeMenu: false, timer: 'clear' });
+  });
+
+  it('a tap closes the menu on release, then keeps the backdrop until the click reaches it', () => {
+    const tapped = run(opened, press(), release());
+    expect(tapped.closeMenu).toBe(true);
+    expect(tapped.state.shown).toBe(true);
+    expect(tapped.timer).toBe('arm');
+    const clicked = backdropStep(tapped.state, { kind: 'click-on-backdrop' });
+    expect(clicked).toEqual({ state: BACKDROP_HIDDEN, closeMenu: false, timer: 'clear' });
+  });
+
+  it('with no click, the backdrop goes when the linger ends', () => {
+    const swiped = run(opened, press(), { kind: 'cancel', pointerId: 1 });
+    expect(swiped.closeMenu).toBe(true);
+    expect(swiped.timer).toBe('arm');
+    expect(backdropStep(swiped.state, { kind: 'linger-elapsed' }).state).toEqual(BACKDROP_HIDDEN);
+  });
+
+  it('a press held on the backdrop during the linger keeps it until that press ends (regression: hidden under a held finger)', () => {
+    const held = run(opened, press(1), release(1), press(2));
+    expect(held.timer).toBe('clear');
+    expect(backdropStep(held.state, { kind: 'linger-elapsed' }).state.shown).toBe(true);
+    const ended = backdropStep(held.state, release(2));
+    expect(ended.closeMenu).toBe(false);
+    expect(ended.timer).toBe('arm');
+  });
+
+  it('a press begun in the menu and released over the backdrop does not close it', () => {
+    expect(run(opened, press(1, false), release(1, true)).closes).toEqual([false, false]);
+  });
+
+  it('a press on the backdrop dragged off before release does not close it, and leaves nothing behind (regression: a stale mouse press closed the menu later)', () => {
+    const draggedOff = run(opened, press(1), release(1, false));
+    expect(draggedOff.closes).toEqual([false, false]);
+    expect(draggedOff.state).toEqual(opened);
+    expect(draggedOff.timer).toBe('keep');
+    // The same pointer later pressed in the menu and released over the backdrop.
+    expect(run(draggedOff.state, press(1, false), release(1, true)).closeMenu).toBe(false);
+  });
+
+  it('a press with another button does not close it', () => {
+    expect(run(opened, press(1, true, false), release(1)).closes).toEqual([false, false]);
+  });
+
+  it('a click that reaches the backdrop with the menu still open closes it', () => {
+    expect(backdropStep(opened, { kind: 'click-on-backdrop' })).toEqual({ state: BACKDROP_HIDDEN, closeMenu: true, timer: 'clear' });
+  });
+
+  it('a click while another finger is held closes the menu but keeps the backdrop', () => {
+    const step = run(opened, press(2), { kind: 'click-on-backdrop' });
+    expect(step.closeMenu).toBe(true);
+    expect(step.state).toEqual({ shown: true, menuOpen: false, presses: [2] });
+  });
+
+  it('nothing happens on a hidden backdrop', () => {
+    expect(run(BACKDROP_HIDDEN, press(), release(), { kind: 'click-on-backdrop' }, { kind: 'linger-elapsed' }).state).toEqual(BACKDROP_HIDDEN);
+    expect(run(BACKDROP_HIDDEN, press(), release()).closes).toEqual([false, false]);
   });
 });
