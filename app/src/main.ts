@@ -115,14 +115,14 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app element missing from index.html');
 
 app.innerHTML = `
-  <div id="app-top" class="app-top">
-    <header class="app-header">
-      <h1>mplusplus</h1>
-      <button type="button" id="menu-toggle" class="btn menu-toggle" aria-expanded="false" aria-controls="toolbar global-panel">Menu</button>
+  <header id="app-top" class="app-header">
+    <h1>mplusplus</h1>
+    <button type="button" id="menu-toggle" class="btn menu-toggle" aria-expanded="false" aria-controls="menu">Menu</button>
+    <div id="menu" class="menu">
       <div id="toolbar"></div>
-    </header>
-    <div id="global-panel"></div>
-  </div>
+      <div id="global-panel"></div>
+    </div>
+  </header>
   <div id="dropzone" class="dropzone">
     <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
     <input type="file" id="filepicker" accept=".dgm,.out" />
@@ -161,9 +161,10 @@ const toastHost = document.querySelector<HTMLDivElement>('#toast')!;
 const notice = document.querySelector<HTMLDivElement>('#notice')!;
 
 // On a narrow screen (style.css, max-width 800px) the toolbar and global
-// panel fold into a menu under the Menu button; on a wide one the button is
-// hidden and both are always shown, whatever the button last set.
-const appTop = document.querySelector<HTMLDivElement>('#app-top')!;
+// panel fold into a menu that opens over the canvas from the Menu button; on
+// a wide one the button is hidden and both are always shown, whatever the
+// button last set.
+const appTop = document.querySelector<HTMLElement>('#app-top')!;
 const menuToggle = document.querySelector<HTMLButtonElement>('#menu-toggle')!;
 const setMenuOpen = (open: boolean): void => {
   appTop.classList.toggle('menu-open', open);
@@ -171,13 +172,15 @@ const setMenuOpen = (open: boolean): void => {
   menuToggle.textContent = open ? 'Close menu' : 'Menu';
 };
 menuToggle.addEventListener('click', () => setMenuOpen(!appTop.classList.contains('menu-open')));
-appTop.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !appTop.classList.contains('menu-open')) return;
-  // An open Open recent list takes this Escape for itself (ui/recentMenu.ts).
-  if (appTop.querySelector('.recent-menu-panel:not([hidden])')) return;
+  // An open Open recent list takes this Escape for itself (ui/recentMenu.ts);
+  // this listener captures, so it sees the list before that one closes it.
+  // So does an open dialog (the export dialog, opened from the menu).
+  if (appTop.querySelector('.recent-menu-panel:not([hidden])') || document.querySelector('dialog[open]')) return;
   setMenuOpen(false);
   menuToggle.focus();
-});
+}, true);
 
 const { edgesG, nodesG, captionG, marqueeG, defsG } = setupSvg(svg);
 /**

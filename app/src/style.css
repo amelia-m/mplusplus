@@ -105,12 +105,18 @@ html, body {
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
+  gap: 8px 16px;
+  padding: 8px 16px 0;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
+
+/* The toolbar and global panel (main.ts). On a wide screen the wrapper
+   adds no box: the toolbar sits beside the title and the global panel
+   takes the header's last row, edge to edge. */
+.menu { display: contents; }
 
 .app-header h1 {
   font-size: 16px;
@@ -120,6 +126,9 @@ html, body {
 }
 
 .toolbar {
+  /* Beside the title, wrapping within the rest of the row. */
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -159,12 +168,14 @@ html, body {
 .btn:active { background: var(--control-active); }
 
 .global-panel {
+  flex: 0 0 calc(100% + 32px);
+  margin: 0 -16px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   padding: 6px 16px;
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   font-size: 12px;
 }
 
@@ -190,9 +201,6 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  /* A control wraps to the next line whole, rather than squeezing its
-     label onto several lines. */
-  white-space: nowrap;
 }
 
 .global-control select,
@@ -537,13 +545,14 @@ g.edge.selected path.edge-path {
 .menu-toggle { display: none; }
 
 /* Narrow screens (a phone, a narrow window; Amelia, 2026-11-03: fold the
-   toolbar and global panel into a menu). The toolbar and global panel show
-   only while the menu is open, stacked and scrolling within the top of the
-   page; the inspector goes under the canvas, only while something is
-   selected, so the canvas keeps the rest of the screen. */
+   toolbar and global panel into a menu). The menu opens over the canvas,
+   and the inspector keeps a fixed space under it, so neither changes the
+   canvas's size: a resize would refit or move the view (render/zoom.ts),
+   pulling a node from under the finger as it is selected. */
 @media (max-width: 800px) {
   .app-header {
-    flex-wrap: wrap;
+    position: relative;
+    z-index: 30;
     gap: 8px;
     padding: 6px 8px;
   }
@@ -551,17 +560,23 @@ g.edge.selected path.edge-path {
     display: inline-block;
     margin-left: auto;
   }
-  .app-top:not(.menu-open) #toolbar,
-  .app-top:not(.menu-open) #global-panel { display: none; }
-  .app-top.menu-open {
-    max-height: 55vh;
-    max-height: 55dvh;
+  .menu { display: none; }
+  .app-header.menu-open .menu {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 75vh;
+    max-height: 75dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 0 8px;
+    background: var(--panel);
     border-bottom: 1px solid var(--border);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
   }
   .toolbar {
-    flex-basis: 100%;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
@@ -580,9 +595,10 @@ g.edge.selected path.edge-path {
     margin: 0;
   }
   .global-panel {
+    margin: 0;
     flex-direction: column;
     gap: 0;
-    padding: 0 8px 4px;
+    padding: 0;
   }
   .dropzone { margin: 8px; }
   .notice { margin: 0 8px; }
@@ -591,27 +607,27 @@ g.edge.selected path.edge-path {
     padding: 8px;
   }
   .canvas-wrap { min-height: 120px; }
-  /* The inspector scrolls, so it gives way first when the open menu
-     leaves little room. */
+  /* Shown even with nothing selected (its hint then), at a fixed height
+     that scrolls. */
   .inspector {
     width: auto;
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 40vh;
-    max-height: 40dvh;
+    flex: none;
+    height: 35vh;
+    height: 35dvh;
   }
-  .inspector.empty { display: none; }
   .app-credit {
     padding: 0 8px 6px;
     font-size: 10px;
   }
-  /* At the bottom, clear of the Menu button. */
+  /* At the bottom, clear of the Menu button; taps pass through to the
+     inspector underneath. */
   .toast {
     top: auto;
     bottom: 12px;
     left: 12px;
     right: 12px;
     text-align: center;
+    pointer-events: none;
   }
 }
 
