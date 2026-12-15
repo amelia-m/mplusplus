@@ -662,8 +662,11 @@ g.edge.selected path.edge-path {
     width: min(280px, 45vw);
     height: auto;
   }
-  /* A narrower label column leaves the controls room at 45% of a small
-     phone's width. */
+}
+
+/* On the narrowest of those (a small phone), the inspector is 45% of the
+   width: a narrower label column leaves its controls room. */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 480px) and (max-width: 700px) {
   .inspector-row { grid-template-columns: 80px minmax(0, 1fr); }
 }
 

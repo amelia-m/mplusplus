@@ -88,14 +88,14 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
   wrap.append(button, panel);
 
   // Focus on an entry goes back to the Open recent button, not to the page,
-  // when the list hides it (Escape, an entry opened, the window widening).
-  // When the narrow-screen menu closes, ui/menu.ts has already moved focus
-  // out of the menu, so it goes to the Menu button instead.
-  const close = () => {
+  // when the list hides it (Escape, an entry opened, the narrow-screen menu
+  // closing; ui/menu.ts may then move it on to the Menu button). Not for a
+  // press outside the list, which puts focus where it lands.
+  const close = ({ refocus = true } = {}) => {
     const hadFocus = panel.contains(document.activeElement);
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
-    if (hadFocus) button.focus();
+    if (refocus && hadFocus) button.focus();
   };
   // The narrow-screen menu holding this list closed (ui/menu.ts).
   document.addEventListener(CLOSE_RECENT_LIST_EVENT, () => {
@@ -107,17 +107,20 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     const mine = ++fill;
     const items = recentMenuItems(await hooks.list(), (iso) => new Date(iso).toLocaleString());
     if (mine !== fill) return;
+    // Redrawing removes a focused row (its Remove button, just pressed).
+    const hadFocus = panel.contains(document.activeElement);
     panel.replaceChildren();
     if (items.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'recent-menu-empty';
       empty.textContent = EMPTY_TEXT;
       panel.append(empty);
-      return;
+    } else {
+      const list = document.createElement('ul');
+      for (const item of items) list.append(row(item));
+      panel.append(list);
     }
-    const list = document.createElement('ul');
-    for (const item of items) list.append(row(item));
-    panel.append(list);
+    if (hadFocus && !panel.hidden) button.focus();
   };
   const row = (item: RecentItem): HTMLLIElement => {
     const li = document.createElement('li');
@@ -145,13 +148,10 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
       remove.textContent = 'Remove';
       remove.title = 'Delete this kept diagram from the browser';
       remove.addEventListener('click', () => {
-        const hadFocus = remove === document.activeElement;
-        void hooks.remove(item.key).then(async (result) => {
+        void hooks.remove(item.key).then((result) => {
           const msg = removeMessage(result, item.fileName);
           if (msg) hooks.onMessage(msg);
-          await refill();
-          // The refill replaced the focused Remove button.
-          if (hadFocus && !panel.hidden && document.activeElement === document.body) button.focus();
+          return refill();
         });
       });
       li.append(remove);
@@ -166,7 +166,7 @@ export function mountRecentMenu(hooks: RecentMenuHooks): HTMLElement {
     void refill();
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!panel.hidden && !wrap.contains(e.target as Node)) close();
+    if (!panel.hidden && !wrap.contains(e.target as Node)) close({ refocus: false });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.hidden) close();
