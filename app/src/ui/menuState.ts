@@ -63,10 +63,18 @@ export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
  * is blurred, so the value typed is committed (`change`), and the keyboard
  * goes to the Menu button rather than to the page; Escape sends it there
  * too. A screen turning wide shows the menu's controls again, so focus stays.
+ * For the backdrop, `focusInMenuAtPress` says whether focus was in the menu
+ * when the press began: the press itself takes focus out of the menu (the
+ * browser's default, and the Open recent list letting go) before the click.
  */
-export function focusOnClose(event: MenuEvent, focusInMenu: boolean): { blur: boolean; toToggle: boolean } {
+export function focusOnClose(
+  event: MenuEvent,
+  focusInMenu: boolean,
+  focusInMenuAtPress = false,
+): { blur: boolean; toToggle: boolean } {
   if (event.kind === 'layout' && !event.narrow) return { blur: false, toToggle: false };
-  return { blur: focusInMenu, toToggle: focusInMenu || event.kind === 'escape' };
+  const wasInMenu = focusInMenu || (event.kind === 'backdrop' && focusInMenuAtPress);
+  return { blur: focusInMenu, toToggle: wasInMenu || event.kind === 'escape' };
 }
 
 /**

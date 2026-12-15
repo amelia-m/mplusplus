@@ -27,9 +27,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   const isOpen = () => header.classList.contains('menu-open');
   const menu = header.querySelector('.menu');
   const focusInMenu = () => menu?.contains(document.activeElement) ?? false;
-  // Whether focus was in the menu when the backdrop was pressed: the Open
-  // recent list lets go of focus on that press (ui/recentMenu.ts), before
-  // the click that closes the menu.
+  // Whether focus was in the menu when the backdrop press that is closing it
+  // began (focusOnClose): read once, then forgotten.
   let focusInMenuAtBackdropPress = false;
 
   const apply = (event: MenuEvent): void => {
@@ -43,8 +42,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       event,
     );
     if (open === was) return;
-    const focusWasInMenu = focusInMenu() || (event.kind === 'backdrop' && focusInMenuAtBackdropPress);
-    const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusWasInMenu);
+    const atPress = focusInMenuAtBackdropPress;
+    focusInMenuAtBackdropPress = false;
+    const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu(), atPress);
     if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // An Open recent list left open would show again with the menu.
     if (!open) document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
@@ -63,7 +63,12 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   // click follows a cancel. (A swipe a browser does not pan leaves the menu
   // open until a tap: a nuisance, never a click on something unseen.)
   backdrop.addEventListener('pointerdown', () => (focusInMenuAtBackdropPress = focusInMenu()));
-  backdrop.addEventListener('click', () => apply({ kind: 'backdrop' }));
+  backdrop.addEventListener('click', (e) => {
+    // A click with no press of its own (detail 0: assistive technology)
+    // must not use a press that ended elsewhere.
+    if (e.detail === 0) focusInMenuAtBackdropPress = false;
+    apply({ kind: 'backdrop' });
+  });
   backdrop.addEventListener('pointercancel', () => apply({ kind: 'backdrop' }));
   header.addEventListener('focusout', (e) => {
     const to = e.relatedTarget;
