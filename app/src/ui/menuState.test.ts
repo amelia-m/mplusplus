@@ -60,6 +60,9 @@ describe('focusOnClose', () => {
 
   it('a backdrop tap that took focus out of the menu on its press still sends the keyboard to the Menu button (regression: it fell to the page)', () => {
     expect(focusOnClose({ kind: 'backdrop' }, false, true)).toEqual({ blur: false, toToggle: true });
+    // Blur is only for a field still focused in the menu; focus the press
+    // moved elsewhere is not blurred, just replaced by the Menu button.
+    expect(focusOnClose({ kind: 'backdrop' }, false, true).blur).toBe(false);
     // Only the backdrop's own press counts.
     expect(focusOnClose({ kind: 'canvas-changed' }, false, true)).toEqual({ blur: false, toToggle: false });
   });

@@ -32,6 +32,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   let focusInMenuAtBackdropPress = false;
 
   const apply = (event: MenuEvent): void => {
+    const atPress = focusInMenuAtBackdropPress;
+    focusInMenuAtBackdropPress = false;
     const was = isOpen();
     const open = nextMenuOpen(
       {
@@ -42,8 +44,6 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       event,
     );
     if (open === was) return;
-    const atPress = focusInMenuAtBackdropPress;
-    focusInMenuAtBackdropPress = false;
     const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu(), atPress);
     if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // An Open recent list left open would show again with the menu.
