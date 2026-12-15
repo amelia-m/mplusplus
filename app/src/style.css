@@ -656,7 +656,7 @@ g.edge.selected path.edge-path {
 
 /* A short screen held sideways with room beside the canvas (a phone on
    its side): the inspector goes beside it again, as on a wide screen. */
-@media (max-height: 500px) and (orientation: landscape) and (min-width: 600px) {
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 480px) {
   .main-area { flex-direction: row; }
   .inspector {
     width: 280px;

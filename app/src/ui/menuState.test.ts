@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusGoesToToggle, nextMenuOpen, type MenuState } from './menuState.js';
+import { focusGoesToToggleOnFold, focusOnClose, nextMenuOpen, type MenuState } from './menuState.js';
 
 const open: MenuState = { open: true, recentListOpen: false, dialogOpen: false };
 const closed: MenuState = { ...open, open: false };
@@ -44,13 +44,32 @@ describe('nextMenuOpen', () => {
   });
 });
 
-describe('focusGoesToToggle', () => {
-  it('moves focus to the Menu button when the closed menu still holds it', () => {
-    expect(focusGoesToToggle(false, true)).toBe(true);
+describe('focusOnClose', () => {
+  it('a field focused in the closing menu is blurred (its value committed) and the keyboard goes to the Menu button', () => {
+    expect(focusOnClose({ kind: 'canvas-changed' }, true)).toEqual({ blur: true, toToggle: true });
+    expect(focusOnClose({ kind: 'backdrop' }, true)).toEqual({ blur: true, toToggle: true });
+  });
+
+  it('Escape sends the keyboard to the Menu button wherever focus was', () => {
+    expect(focusOnClose({ kind: 'escape' }, false)).toEqual({ blur: false, toToggle: true });
+  });
+
+  it('focus elsewhere is left alone', () => {
+    expect(focusOnClose({ kind: 'backdrop' }, false)).toEqual({ blur: false, toToggle: false });
+  });
+
+  it('a screen turning wide keeps focus on the control, shown again (regression: focus fell to the page)', () => {
+    expect(focusOnClose({ kind: 'layout', narrow: false }, true)).toEqual({ blur: false, toToggle: false });
+  });
+});
+
+describe('focusGoesToToggleOnFold', () => {
+  it('moves focus to the Menu button when the folded, closed menu still holds it', () => {
+    expect(focusGoesToToggleOnFold(false, true)).toBe(true);
   });
 
   it('leaves focus alone in an open menu, or when it is elsewhere', () => {
-    expect(focusGoesToToggle(true, true)).toBe(false);
-    expect(focusGoesToToggle(false, false)).toBe(false);
+    expect(focusGoesToToggleOnFold(true, true)).toBe(false);
+    expect(focusGoesToToggleOnFold(false, false)).toBe(false);
   });
 });

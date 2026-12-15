@@ -2,7 +2,7 @@
  * The narrow-screen menu's DOM wiring. Which events open and close it is
  * decided by `nextMenuOpen` (`ui/menuState.ts`); the layout is `style.css`'s.
  */
-import { focusGoesToToggle, nextMenuOpen, type MenuEvent } from './menuState.js';
+import { focusGoesToToggleOnFold, focusOnClose, nextMenuOpen, type MenuEvent } from './menuState.js';
 import { CLOSE_RECENT_LIST_EVENT } from './recentMenu.js';
 
 export interface MenuElements {
@@ -39,21 +39,15 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       event,
     );
     if (open === was) return;
-    const hadFocus = focusInMenu();
-    if (!open) {
-      // A value typed into a field in the menu is committed on `change`,
-      // which a field hidden while focused may never send.
-      if (hadFocus && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      // An Open recent list left open would show again with the menu.
-      document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
-    }
+    const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu());
+    if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // An Open recent list left open would show again with the menu.
+    if (!open) document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
     header.classList.toggle('menu-open', open);
     backdrop.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Close menu' : 'Menu';
-    // The keyboard goes to the Menu button, not to the page, when focus was
-    // in the menu (Fit pressed with Enter) or Escape closed it.
-    if (focusGoesToToggle(open, hadFocus) || (!open && event.kind === 'escape')) toggle.focus();
+    if (focus.toToggle) toggle.focus();
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
@@ -86,10 +80,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   new ResizeObserver(() => {
     const narrow = toggle.getClientRects().length > 0;
     apply({ kind: 'layout', narrow });
-    // A control focused on a wide screen is folded away with the closed
-    // menu. (Chromium was seen to drop such focus to the page itself; a
-    // browser that keeps it on the hidden control is what this is for.)
-    if (narrow && focusGoesToToggle(isOpen(), focusInMenu())) toggle.focus();
+    // (Chromium was seen to drop such focus to the page itself; a browser
+    // that keeps it on the hidden control is what this is for.)
+    if (narrow && focusGoesToToggleOnFold(isOpen(), focusInMenu())) toggle.focus();
   }).observe(toggle);
 
   return { canvasChanged: () => apply({ kind: 'canvas-changed' }) };

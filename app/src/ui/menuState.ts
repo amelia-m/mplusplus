@@ -59,10 +59,21 @@ export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
 }
 
 /**
- * Whether focus should move to the Menu button: when a closed menu (it just
- * closed, or the screen just narrowed and folded it away) still holds focus,
- * so the keyboard does not act on a control that cannot be seen.
+ * What happens to focus when `event` closes the menu. A field focused in it
+ * is blurred, so the value typed is committed (`change`), and the keyboard
+ * goes to the Menu button rather than to the page; Escape sends it there
+ * too. A screen turning wide shows the menu's controls again, so focus stays.
  */
-export function focusGoesToToggle(menuOpen: boolean, focusInMenu: boolean): boolean {
+export function focusOnClose(event: MenuEvent, focusInMenu: boolean): { blur: boolean; toToggle: boolean } {
+  if (event.kind === 'layout' && !event.narrow) return { blur: false, toToggle: false };
+  return { blur: focusInMenu, toToggle: focusInMenu || event.kind === 'escape' };
+}
+
+/**
+ * Whether focus should move to the Menu button when the screen narrows: a
+ * control focused on a wide screen is folded away with the closed menu, and
+ * the keyboard must not act on it unseen.
+ */
+export function focusGoesToToggleOnFold(menuOpen: boolean, focusInMenu: boolean): boolean {
   return !menuOpen && focusInMenu;
 }
