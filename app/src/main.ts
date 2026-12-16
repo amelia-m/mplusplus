@@ -42,6 +42,7 @@ import { mountGlobalPanel } from './ui/globalPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { classifyHistoryKey } from './ui/historyKeys.js';
 import { classifyDiagramKey, diagramDescription, nudgePositions } from './ui/diagramKeys.js';
+import { noticePlace, type NoticeKind } from './ui/noticePlacement.js';
 import { countMatchedPValues, countNamedEdges, countPValueEdges, mplusTitle, outAttachNote } from './ui/pValueMatch.js';
 import { interceptsWindowDrag, isFileDrag } from './ui/fileDrag.js';
 import { describeTarget } from './ui/textEntry.js';
@@ -522,7 +523,14 @@ if (autosave) void startAutosave(autosave);
  * for an offered one; `warning` styles it as a warning (a `.out` that may be
  * from another model).
  */
-function showNotice(text: string, kind: 'restored' | 'offer' | 'opened', warning = false): void {
+function showNotice(text: string, kind: NoticeKind, warning = false): void {
+  if (noticePlace(kind, warning, menu.isNarrow()) === 'toast') {
+    // It replaces whatever the bar said (an offer now opened, say).
+    notice.hidden = true;
+    // Longer than a plain toast: it says more.
+    toast(text, false, NOTICE_TOAST_MS);
+    return;
+  }
   notice.classList.toggle('warning', warning);
   document.querySelector('#notice-text')!.textContent = text;
   document.querySelector<HTMLButtonElement>('#notice-discard')!.hidden = kind !== 'restored';
@@ -701,7 +709,9 @@ async function openDiagram(
 }
 
 let toastTimer: number | undefined;
-function toast(msg: string, error = false): void {
+/** How long a notice shown as the toast (on a narrow screen, ui/noticePlacement.ts) stays. */
+const NOTICE_TOAST_MS = 6000;
+function toast(msg: string, error = false, ms = 3000): void {
   toastHost.textContent = msg;
   toastHost.className = error ? 'toast error' : 'toast';
   // An error interrupts a screen reader; anything else waits its turn.
@@ -711,7 +721,7 @@ function toast(msg: string, error = false): void {
   if (toastTimer) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toastHost.style.display = 'none';
-  }, 3000);
+  }, ms);
 }
 
 async function runLayout(graph: ModelGraph): Promise<void> {

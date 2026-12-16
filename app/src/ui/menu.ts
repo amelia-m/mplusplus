@@ -21,6 +21,8 @@ export interface MenuHandle {
    * menu opened while a layout runs is left open.
    */
   canvasChanged(): void;
+  /** Whether the narrow-screen layout applies (style.css shows the Menu button). */
+  isNarrow(): boolean;
 }
 
 export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandle {
@@ -101,5 +103,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     if (narrow && focusGoesToToggleOnFold(isOpen(), focusInMenu())) toggle.focus();
   }).observe(toggle);
 
-  return { canvasChanged: () => apply({ kind: 'canvas-changed' }) };
+  return {
+    canvasChanged: () => void apply({ kind: 'canvas-changed' }),
+    isNarrow: () => toggle.getClientRects().length > 0,
+  };
 }
