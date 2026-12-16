@@ -4,14 +4,15 @@
  * On a narrow or short screen the toolbar and global panel fold into a menu
  * that opens over the canvas from the header's Menu button. The menu covers
  * most of the canvas, so anything that leaves it closes it, except while a
- * piece of it is still in use: the Open recent list takes Escape for itself,
- * and a dialog opened from the menu (Export) keeps it open behind.
+ * piece of it is still in use: an open drop-down (Demos, Open recent)
+ * takes Escape for itself, and a dialog opened from the menu (Export) keeps
+ * it open behind.
  */
 
 export interface MenuState {
   open: boolean;
-  /** The Open recent list is showing (inside the menu). */
-  recentListOpen: boolean;
+  /** A drop-down (Demos, Open recent) is showing, inside the menu. */
+  dropdownOpen: boolean;
   /** A modal dialog is open (the export dialog, opened from the menu). */
   dialogOpen: boolean;
 }
@@ -43,7 +44,7 @@ export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
   if (!state.open) return false;
   switch (event.kind) {
     case 'escape':
-      return state.recentListOpen || state.dialogOpen;
+      return state.dropdownOpen || state.dialogOpen;
     case 'backdrop':
       return false;
     case 'focus-left':
@@ -65,7 +66,7 @@ export function nextMenuOpen(state: MenuState, event: MenuEvent): boolean {
  * too. A screen turning wide shows the menu's controls again, so focus stays.
  * For the backdrop, `focusInMenuAtPress` says whether focus was in the menu
  * when the press began: the press itself takes focus out of the menu (the
- * browser's default, and the Open recent list letting go) before the click.
+ * browser's default, and an open drop-down letting go) before the click.
  */
 export function focusOnClose(
   event: MenuEvent,

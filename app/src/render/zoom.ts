@@ -86,6 +86,49 @@ export function zoomAt(view: View, factor: number, local: Point): View {
   return { x: d.x - local.x / scale, y: d.y - local.y / scale, scale };
 }
 
+/** How much one press of a zoom button zooms in (its inverse zooms out). */
+export const ZOOM_STEP = 1.25;
+
+/** Zoom by `factor` (clamped) around the canvas's center: the zoom buttons. */
+export function zoomAtCenter(view: View, size: Size, factor: number): View {
+  return zoomAt(view, factor, { x: size.width / 2, y: size.height / 2 });
+}
+
+/**
+ * Zoom to `scale` around the canvas's center. A scale of 1 is 100%: one
+ * diagram unit to one CSS pixel, where text shows at its set font size.
+ */
+export function zoomToScale(view: View, size: Size, scale: number): View {
+  return zoomAtCenter(view, size, scale / view.scale);
+}
+
+/** What the canvas's zoom controls show (`ui/zoomControls.ts`). */
+export interface ZoomControlsState {
+  /** Only with a diagram open. */
+  shown: boolean;
+  /** The zoom as a percentage of 100% (`zoomToScale`), rounded. */
+  percent: string;
+  canZoomOut: boolean;
+  canZoomIn: boolean;
+}
+
+/**
+ * The zoom controls for `view`. A button that would not change the view is
+ * disabled: zoom out at `MIN_SCALE` or below (a very large diagram is fitted
+ * below it, and zooming out further would do nothing), zoom in at `MAX_SCALE`.
+ */
+export function zoomControlsState(view: View | null, hasDiagram: boolean): ZoomControlsState {
+  if (!view || !hasDiagram) return { shown: false, percent: '', canZoomOut: false, canZoomIn: false };
+  // A view reached by steps can stop a hair off a limit.
+  const eps = 1e-9;
+  return {
+    shown: true,
+    percent: `${Math.round(view.scale * 100)}%`,
+    canZoomOut: view.scale > MIN_SCALE + eps,
+    canZoomIn: view.scale < MAX_SCALE - eps,
+  };
+}
+
 /** Move the view with the pointer: the diagram follows a drag of `dx`, `dy` screen pixels. */
 export function panBy(view: View, dx: number, dy: number): View {
   return { x: view.x - dx / view.scale, y: view.y - dy / view.scale, scale: view.scale };

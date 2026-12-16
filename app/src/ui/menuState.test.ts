@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { focusGoesToToggleOnFold, focusOnClose, nextMenuOpen, type MenuState } from './menuState.js';
 
-const open: MenuState = { open: true, recentListOpen: false, dialogOpen: false };
+const open: MenuState = { open: true, dropdownOpen: false, dialogOpen: false };
 const closed: MenuState = { ...open, open: false };
 
 describe('nextMenuOpen', () => {
@@ -20,9 +20,9 @@ describe('nextMenuOpen', () => {
     expect(nextMenuOpen(open, { kind: 'backdrop' })).toBe(false);
   });
 
-  it('Escape closes it, unless the Open recent list or a dialog takes the key', () => {
+  it('Escape closes it, unless an open drop-down or a dialog takes the key', () => {
     expect(nextMenuOpen(open, { kind: 'escape' })).toBe(false);
-    expect(nextMenuOpen({ ...open, recentListOpen: true }, { kind: 'escape' })).toBe(true);
+    expect(nextMenuOpen({ ...open, dropdownOpen: true }, { kind: 'escape' })).toBe(true);
     expect(nextMenuOpen({ ...open, dialogOpen: true }, { kind: 'escape' })).toBe(true);
   });
 

@@ -3,7 +3,7 @@
  * decided by `nextMenuOpen` (`ui/menuState.ts`); the layout is `style.css`'s.
  */
 import { focusGoesToToggleOnFold, focusOnClose, nextMenuOpen, type MenuEvent } from './menuState.js';
-import { CLOSE_RECENT_LIST_EVENT } from './recentMenu.js';
+import { CLOSE_DROPDOWNS_EVENT, DROPDOWN_PANEL_CLASS } from './dropdown.js';
 
 export interface MenuElements {
   /** The header holding the Menu button and the menu; gets `menu-open`. */
@@ -38,7 +38,7 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     const open = nextMenuOpen(
       {
         open: was,
-        recentListOpen: header.querySelector('.recent-menu-panel:not([hidden])') !== null,
+        dropdownOpen: header.querySelector(`.${DROPDOWN_PANEL_CLASS}:not([hidden])`) !== null,
         dialogOpen: document.querySelector('dialog[open]') !== null,
       },
       event,
@@ -46,8 +46,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     if (open === was) return;
     const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu(), atPress);
     if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    // An Open recent list left open would show again with the menu.
-    if (!open) document.dispatchEvent(new Event(CLOSE_RECENT_LIST_EVENT));
+    // A drop-down (Demos, Open recent) left open would show again with the menu.
+    if (!open) document.dispatchEvent(new Event(CLOSE_DROPDOWNS_EVENT));
     header.classList.toggle('menu-open', open);
     backdrop.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
@@ -75,8 +75,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     if (!(to instanceof Element) || header.contains(to)) return;
     apply({ kind: 'focus-left', toDialog: to.closest('dialog[open]') !== null });
   });
-  // Capture: this sees an open Open recent list before its own listener
-  // closes it on the same Escape (ui/recentMenu.ts).
+  // Capture: this sees an open drop-down (Demos, Open recent) before its own
+  // listener closes it on the same Escape (ui/dropdown.ts).
   document.addEventListener(
     'keydown',
     (e) => {
