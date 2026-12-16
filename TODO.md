@@ -127,7 +127,9 @@ synthetic fixtures in `dgm/` (see `dgm/README.md`).
 - [x] **README is out of date (Amelia, 2026-11-03; refreshed 2026-11-09, Amelia: "go").** No `.mdg` files are committed, so none are listed. Node requirement read from `app/node_modules` (Vite 5.4.21 and Vitest 2.1.9: `^18.0.0 || >=20.0.0`). Was: Features still says layout is "powered by ELKjs" (now `sem` only, with Mplus's level line) and lacks autosave; Repository Structure calls every `dgm/` fixture synthetic (some are published CC0 / CC BY) and omits the `.mdg` files and `tools/`; Getting Started says "Mplus is not needed to run or develop the app", but Mplus IS needed to produce the `.dgm` and `.out` files a user loads in the first place (Amelia, 2026-11-03), so say that; "Node.js v18 or higher" not checked against Vite's requirement; "Licence" or "License" spelling (asked).
 - [ ] **Dropping several files at once handles only the first, in OS order.** The window drop handler in `app/src/main.ts` reads only the first file. A `.dgm` dropped together with its `.out` can open the `.out` on its own (branch `feat/out-only`; it was rejected before) and silently ignore the `.dgm`. Decision: handle all dropped files with the `.dgm` first, or reject a multi-file drop with an error? Proposed: handle all, `.dgm` first.
 - [ ] **Inspector width control cannot show or keep magnitude-scaled widths above 10.** The stroke-width slider in `app/src/ui/inspector.ts` has max 10, while the effective width with magnitude scaling is `baseEdgeWidth + magnitudeScale x |coef|` (for example 16.5). One arrow-key nudge stores 9.9. Decision: raise the max, or treat scaled edges differently (for example edit the base width, not the effective width)?
-- [ ] **The file picker disappears after the first load.** `handleFile` in `app/src/main.ts` hides the dropzone, which holds the file picker, so a `.out` or another `.dgm` can only be dropped afterwards. Decision: keep an "Open file" control in the toolbar?
+- [x] **The file picker disappears after the first load (built 2026-12-16 on `claude/zoom-and-open`, Amelia: "build ... the Open file and Demos buttons").**
+  The toolbar's first group is now File: Open file (the drop zone's picker), Demos and Open recent.
+  Original note: `handleFile` in `app/src/main.ts` hides the dropzone, which holds the file picker, so a `.out` or another `.dgm` can only be dropped afterwards. Decision: keep an "Open file" control in the toolbar?
 - [ ] **Concurrent loads can finish out of order (suspected, low).** `handleFile` and `runLayout` in `app/src/main.ts`. Decision: guard with a load-generation counter?
 
 ## Public Mplus models for fixtures and demos (research 2026-10-16)
@@ -180,12 +182,16 @@ Its report, scripts and screenshots were in the session's gitignored `_scratch/d
 Ranked by impact on a first-time user, then a regular one; effort in brackets.
 None is decided: pick the ones to build.
 
-- [ ] **1. The diagram opens too small to read, and zoom is undiscoverable [medium].**
+- [x] **1. The diagram opens too small to read, and zoom is undiscoverable [medium]. Zoom controls built 2026-12-16 on `claude/zoom-and-open` (Amelia: "build the zoom controls"): minus, the zoom as a percentage that goes to 100% when pressed, plus and Fit, in the canvas's bottom-right corner once a diagram is open. Not built: Zoom to selection and the one-time hint (next item).**
   After the first demo opens, label text is about 5 px tall on screen at 1400 by 900, 3 px at 1000 by 800 and 2 px on a phone.
   Zoom works, but the only instructions are the Fit button's hover title, which touch and keyboard users never see.
   Suggested: zoom controls in a corner of the canvas (minus, a percentage that resets to 100%, plus, Fit), Zoom to selection, and a one-time hint.
   The fit-on-load policy itself is Amelia's (2026-10-27) and is not changed by this.
-- [ ] **2. After the first file opens, there is no way to open another file or demo [small].**
+- [ ] **1a. Follow-ups to the zoom controls, for Amelia to decide (2026-12-16).**
+  Keep the toolbar's View > Fit now that the canvas has its own Fit, or drop it (kept for now)?
+  Add Zoom to selection, and a one-time hint ("Ctrl+scroll or pinch to zoom") the first time a diagram opens, as the review suggested?
+  Keyboard zoom (for example + and - with the canvas focused) waits on the canvas being reachable by keyboard (finding 13).
+- [x] **2. After the first file opens, there is no way to open another file or demo [small]. Built 2026-12-16 on `claude/zoom-and-open`: the toolbar's File group (Open file, Demos, Open recent), also in the phone menu.**
   The drop zone, holding the file picker and the demos, stays hidden after a load; on a phone, which cannot drop files, Open recent is then the only way in.
   Suggested: an Open file button and a Demos drop-down in the toolbar and the phone menu, reusing the picker and `openDemo`.
   Extends "The file picker disappears after the first load" under Needs a decision.
