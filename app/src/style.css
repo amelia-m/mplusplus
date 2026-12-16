@@ -757,6 +757,10 @@ g.edge.selected path.edge-hit {
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     column-gap: 16px;
   }
+  /* A cell taller than its group: the group's lines start at the top
+     rather than spreading out. */
+  .toolbar-group,
+  .global-group { align-content: flex-start; }
 }
 
 /* A short screen held sideways with room beside the canvas (a phone on
