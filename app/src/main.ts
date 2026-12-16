@@ -41,6 +41,7 @@ import { mountToolbar } from './ui/toolbar.js';
 import { mountGlobalPanel } from './ui/globalPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { classifyHistoryKey } from './ui/historyKeys.js';
+import { classifyDiagramKey, diagramDescription, nudgePositions } from './ui/diagramKeys.js';
 import { countMatchedPValues, countNamedEdges, countPValueEdges, mplusTitle, outAttachNote } from './ui/pValueMatch.js';
 import { interceptsWindowDrag, isFileDrag } from './ui/fileDrag.js';
 import { describeTarget } from './ui/textEntry.js';
@@ -145,7 +146,7 @@ app.innerHTML = `
   </div>
   <main class="main-area">
     <div class="canvas-wrap">
-      <svg id="canvas" width="1200" height="800"></svg>
+      <svg id="canvas" width="1200" height="800" role="img" aria-label="Diagram canvas: no diagram open"></svg>
       <div id="dropzone" class="dropzone">
         <p id="dropzone-text">
           <span class="when-pointer">Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose one.</span>
@@ -397,6 +398,26 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   // Refused (returns false) in the middle of a drag or scrub.
   if (action === 'undo' ? undoHistory() : redoHistory()) redraw();
+});
+
+// Keys on the diagram (ui/diagramKeys.ts): Escape, the arrows, Ctrl/Cmd+A.
+// On the window, so it runs after the menu and the drop-downs, which mark an
+// Escape they used as handled.
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  const s = useStore.getState();
+  if (!s.graph) return;
+  const action = classifyDiagramKey(e, describeTarget(e.target), { nodes: s.selection.size, edges: s.edgeSelection.size });
+  if (action.kind === 'none') return;
+  e.preventDefault();
+  if (action.kind === 'clear-selection') s.clearAllSelection();
+  else if (action.kind === 'select-all') s.setSelection(s.graph.nodes.map((n) => n.id));
+  else {
+    // A nudge in the middle of a drag would fight it; each press is one undo entry.
+    if (isGestureActive()) return;
+    s.setNodePositions(nudgePositions(s.positions, s.selection, action.dx, action.dy));
+  }
+  redraw();
 });
 
 // Autosave: every store change schedules a save of the open diagram, so a
@@ -738,6 +759,7 @@ function clearHistory(): void {
 function redraw(): void {
   const s = useStore.getState();
   if (!s.graph || !s.layout) return;
+  svg.setAttribute('aria-label', diagramDescription(current?.fileName ?? null, s.graph.nodes.length, s.graph.edges.length));
   const merged = mergeLayout(s.layout, s);
   const state: RenderState = {
     graph: s.graph,

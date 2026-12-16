@@ -31,7 +31,8 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
   // began (focusOnClose): read once, then forgotten.
   let focusInMenuAtBackdropPress = false;
 
-  const apply = (event: MenuEvent): void => {
+  /** Apply `event`; true when it opened or closed the menu. */
+  const apply = (event: MenuEvent): boolean => {
     const atPress = focusInMenuAtBackdropPress;
     focusInMenuAtBackdropPress = false;
     const was = isOpen();
@@ -43,7 +44,7 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
       },
       event,
     );
-    if (open === was) return;
+    if (open === was) return false;
     const focus = open ? { blur: false, toToggle: false } : focusOnClose(event, focusInMenu(), atPress);
     if (focus.blur && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // A drop-down (Demos, Open recent) left open would show again with the menu.
@@ -53,6 +54,7 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Close menu' : 'Menu';
     if (focus.toToggle) toggle.focus();
+    return true;
   };
 
   toggle.addEventListener('click', () => apply({ kind: 'toggle' }));
@@ -81,7 +83,9 @@ export function mountMenu({ header, toggle, backdrop }: MenuElements): MenuHandl
     'keydown',
     (e) => {
       // An Escape that ends an input method's composition belongs to it.
-      if (e.key === 'Escape' && !e.isComposing) apply({ kind: 'escape' });
+      // A used Escape is marked handled, so it does not also clear the
+      // diagram's selection (main.ts).
+      if (e.key === 'Escape' && !e.isComposing && apply({ kind: 'escape' })) e.preventDefault();
     },
     true,
   );

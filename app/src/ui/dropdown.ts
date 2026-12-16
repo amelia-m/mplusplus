@@ -93,7 +93,10 @@ export function mountDropdown(options: DropdownOptions): Dropdown {
     if (!wrap.contains(e.target as Node)) close('outside-press');
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape' || panel.hidden) return;
+    close();
+    // Handled: it does not also clear the diagram's selection (main.ts).
+    e.preventDefault();
   });
 
   return {
