@@ -136,15 +136,6 @@ app.innerHTML = `
     </div>
   </header>
   <div id="menu-backdrop" class="menu-backdrop" hidden></div>
-  <div id="dropzone" class="dropzone">
-    <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
-    <input type="file" id="filepicker" accept=".dgm,.out" />
-    <details id="demos" class="demos">
-      <summary>Or click here to select a demo example</summary>
-      <p class="demos-note">Invented models fitted by Mplus to simulated data. Open one, or download its files to try a drop. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
-      <ul id="demo-list"></ul>
-    </details>
-  </div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="notice" class="notice" role="status" hidden>
     <span id="notice-text"></span>
@@ -155,6 +146,18 @@ app.innerHTML = `
   <main class="main-area">
     <div class="canvas-wrap">
       <svg id="canvas" width="1200" height="800"></svg>
+      <div id="dropzone" class="dropzone">
+        <p id="dropzone-text">
+          <span class="when-pointer">Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose one.</span>
+          <span class="when-touch">Tap here to choose a <code>.dgm</code> or <code>.out</code> file.</span>
+        </p>
+        <input type="file" id="filepicker" accept=".dgm,.out" aria-labelledby="dropzone-text" />
+        <section id="demos" class="demos" aria-labelledby="demos-heading">
+          <h2 id="demos-heading">Or try a demo</h2>
+          <ul id="demo-list"></ul>
+          <p class="demos-note">Invented models fitted by Mplus to simulated data. Open one, or download its files to try a drop. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
+        </section>
+      </div>
     </div>
     <aside id="inspector"></aside>
   </main>

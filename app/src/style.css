@@ -229,9 +229,17 @@ html, body {
   color: var(--muted);
 }
 
+/* The start screen: a card in the middle of the empty canvas, gone once a
+   file is open (the toolbar's File group takes over). */
 .dropzone {
-  margin: 8px 16px;
-  padding: 12px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 16px;
   border: 2px dashed var(--border);
   border-radius: 8px;
   background: var(--panel);
@@ -259,19 +267,27 @@ html, body {
 }
 
 .demos {
-  margin-top: 6px;
+  margin-top: 12px;
   font-size: 13px;
   cursor: default;
 }
 
-.demos summary {
-  color: var(--accent);
-  cursor: pointer;
+.demos h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .demos .demos-note {
-  margin: 6px 0;
-  font-size: 12px;
+  margin: 10px 0 0;
+  font-size: 11px;
+}
+
+/* What the drop zone says depends on whether files can be dropped here. */
+.when-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .when-pointer { display: none; }
+  .when-touch { display: inline; }
 }
 
 .demos ul {
@@ -666,7 +682,6 @@ g.edge.selected path.edge-path {
     gap: 0;
     padding: 0;
   }
-  .dropzone { margin: 8px; }
   .notice { margin: 0 8px; }
   .main-area {
     flex-direction: column;
@@ -681,7 +696,7 @@ g.edge.selected path.edge-path {
     height: 35vh;
     height: 35dvh;
   }
-  .dropzone:not(.hidden) ~ .main-area .inspector { display: none; }
+  .main-area:has(.dropzone:not(.hidden)) .inspector { display: none; }
   /* In the menu, a drop-down's panel takes its place in the scrolling
      menu rather than hanging over it: its wrapper adds no box, so the
      group's buttons stay in one row and an open panel spans the row

@@ -109,7 +109,7 @@ function buildInspector(host: HTMLElement, redraw: Redraw): Sync {
   host.innerHTML = '';
   if (!graph) {
     host.classList.add('empty');
-    host.append(emptyMessage('Drop a .dgm file to begin.'));
+    host.append(emptyMessage('Open a .dgm or .out file to begin.'));
     return () => {};
   }
   if (selection.size === 0 && edgeSelection.size === 0) {
@@ -372,11 +372,28 @@ function makePanel(title: string): HTMLDivElement {
   return div;
 }
 
+/** Ids for labels and their controls, unique within the page. */
+let nextControlId = 0;
+
+/**
+ * A labelled row. The label is tied to its control (`htmlFor`), so a screen
+ * reader names the control and a click on the label focuses it; a control
+ * inside a wrapper (a slider pair) is named by the label's id instead.
+ */
 function row(label: string, control: HTMLElement): HTMLDivElement {
   const r = document.createElement('div');
   r.className = 'inspector-row';
   const lbl = document.createElement('label');
   lbl.textContent = label;
+  lbl.id = `inspector-label-${++nextControlId}`;
+  if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
+    control.id ||= `inspector-control-${nextControlId}`;
+    lbl.htmlFor = control.id;
+  } else {
+    for (const inner of control.querySelectorAll('input, select')) {
+      if (!inner.hasAttribute('aria-label')) inner.setAttribute('aria-labelledby', lbl.id);
+    }
+  }
   r.append(lbl, control);
   return r;
 }
@@ -436,6 +453,8 @@ function sliderNumberRow(
   slider.type = 'range';
   const num = document.createElement('input');
   num.type = 'number';
+  // The slider takes the row's label (row()); the box says it is the same value.
+  num.setAttribute('aria-label', `${label}, value`);
   for (const el of [slider, num]) {
     el.min = String(spec.min);
     el.max = String(spec.max);
