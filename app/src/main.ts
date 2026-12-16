@@ -145,8 +145,8 @@ app.innerHTML = `
       <ul id="demo-list"></ul>
     </details>
   </div>
-  <div id="toast"></div>
-  <div id="notice" class="notice" hidden>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="notice" class="notice" role="status" hidden>
     <span id="notice-text"></span>
     <button type="button" id="notice-open" class="btn" hidden>Open</button>
     <button type="button" id="notice-discard" class="btn">Discard</button>
@@ -680,6 +680,9 @@ let toastTimer: number | undefined;
 function toast(msg: string, error = false): void {
   toastHost.textContent = msg;
   toastHost.className = error ? 'toast error' : 'toast';
+  // An error interrupts a screen reader; anything else waits its turn.
+  toastHost.setAttribute('role', error ? 'alert' : 'status');
+  toastHost.setAttribute('aria-live', error ? 'assertive' : 'polite');
   toastHost.style.display = 'block';
   if (toastTimer) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
