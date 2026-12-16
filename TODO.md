@@ -195,7 +195,7 @@ None is decided: pick the ones to build.
   The drop zone, holding the file picker and the demos, stays hidden after a load; on a phone, which cannot drop files, Open recent is then the only way in.
   Suggested: an Open file button and a Demos drop-down in the toolbar and the phone menu, reusing the picker and `openDemo`.
   Extends "The file picker disappears after the first load" under Needs a decision.
-- [ ] **3. The first screen hides the demos [small].**
+- [x] **3. The first screen hides the demos [small]. Built 2026-12-16 on `claude/quick-wins` (Amelia: "build the quick wins from the design review"): the drop zone is a card in the middle of the empty canvas with the demos listed directly; it says "Tap here to choose" on touch screens; the inspector hint names .dgm and .out.**
   The demos sit behind the collapsed "Or click here to select a demo example" while an empty canvas and inspector fill the page.
   The inspector's hint says "Drop a .dgm file to begin." though `.out` also opens, and the phone drop zone says "Drop" where nothing can be dropped.
   Suggested: show the demo buttons directly, put the drop zone and demos inside the empty canvas, and say "Open a .dgm or .out file to begin" (and "Tap to choose a file" on touch).
@@ -206,7 +206,7 @@ None is decided: pick the ones to build.
 - [ ] **5. The inspector keeps 280 px with nothing selected [medium].**
   At 1000 wide it takes about 29% of the width to show one line of hint.
   Suggested: let the user collapse it to an edge tab (remembered), keeping the user's zoom so the view does not jump.
-- [ ] **6. Controls that do nothing give no sign of it [small].**
+- [x] **6. Controls that do nothing give no sign of it [small]. Built 2026-12-16 on `claude/quick-wins`: `toolbarAvailability` (`ui/toolbarState.ts`) disables what cannot act, with a title saying what it needs.**
   Before a file is open all 22 toolbar buttons are enabled; Align with nothing selected, Distribute with one node and Redo with nothing to redo do nothing silently, and Undo is never disabled.
   Suggested: disable what cannot apply (no diagram; Align under 2 nodes; Distribute under 3; empty undo or redo stack) with a title saying what it needs, computed by one tested pure function, or a toast as Select block gives.
 - [ ] **7. The edge inspector does not say which edge is selected or show its numbers [medium].**
@@ -216,38 +216,40 @@ None is decided: pick the ones to build.
   On a Pixel 7 emulation, a tap on the middle of the fa to a1 path or its label selected a node; the same clicks on desktop selected the edge.
   Cause is an inference: Chromium's touch adjustment, with the edge's 14-unit hit stroke about 2 screen px at the phone's fit scale.
   Check on a real phone; suggested fix: a hit stroke that keeps about 24 screen px whatever the zoom.
-- [ ] **9. Selection is hard to see at the fitted size [small].**
+- [x] **9. Selection is hard to see at the fitted size [small]. Built 2026-12-16 on `claude/quick-wins`: `--canvas-select` (fuchsia) at a constant screen width, an outline on boxes and a halo on edges.**
   A selected node's outline is about 1.3 screen px at 1400 by 900 and changes between two similar blues (`#0369a1` to `#2563eb`); a selected edge's drop shadow scales down with the view.
   Suggested: a selection halo of constant screen width (`vector-effect: non-scaling-stroke`) in a color no default stroke uses.
-- [ ] **10. Small touch targets in the phone menu and inspector [small].**
+- [x] **10. Small touch targets in the phone menu and inspector [small]. Built 2026-12-16 on `claude/quick-wins`: on touch screens inputs and selects are 36 px tall, checkboxes 20 px, swatches 44 by 32 px, demo links padded.**
   Checkboxes 13 px, selects 22 px, number boxes 20 px, demo download links 15 px; only buttons grow on touch (`pointer: coarse` in `style.css`), and WCAG 2.2 asks for 24 px at least.
   Suggested: in that block, inputs and selects at least 40 px tall, larger checkbox labels, and the download links on their own padded row.
-- [ ] **11. Inspector labels are not tied to their controls [small].**
+- [x] **11. Inspector labels are not tied to their controls [small]. Built 2026-12-16 on `claude/quick-wins`: every inspector control is named by its label (12 of 12 in a check), the file input by the drop zone text.**
   `row()` in `app/src/ui/inspector.ts` creates a `<label>` with no `htmlFor`, so 11 of 12 inspector controls have no accessible name and clicking a label does nothing; the file input has no label either.
   Suggested: ids and `htmlFor` (or wrap the control), names for both halves of a slider pair, and `aria-labelledby` on the file input.
-- [ ] **12. Status messages are not announced [small].**
+- [x] **12. Status messages are not announced [small]. Built 2026-12-16 on `claude/quick-wins`: the toast and notice are `role="status"` live regions, an error toast `role="alert"`; not checked with a screen reader.**
   `#toast` and `#notice` have no `role` or `aria-live` (the export dialog's warning already uses `role="status"`); untested with a screen reader.
   Suggested: `role="status"` on both, `role="alert"` for an error toast.
-- [ ] **13. The diagram cannot be used from the keyboard [small for shortcuts, large for full navigation].**
+- [x] **13. The diagram cannot be used from the keyboard [small for shortcuts, large for full navigation]. Shortcuts built 2026-12-16 on `claude/quick-wins` (`ui/diagramKeys.ts`): Escape, arrow nudges (1, Shift 10), Ctrl or Cmd+A, and the canvas as `role="img"` with a name. Full keyboard navigation between boxes is not built.**
   Tab never reaches the canvas, the SVG has no role or label, and with a node selected Escape, the arrow keys and Ctrl+A do nothing.
   Suggested, in order: Escape clears the selection; arrows nudge it (Shift for a larger step), one undo entry per press; Ctrl or Cmd+A selects all; `role="img"` and an `aria-label` naming the model.
-- [ ] **14. The toast covers toolbar buttons on desktop [small].**
+- [ ] **13a. Full keyboard navigation of the diagram [large], for Amelia to decide whether and when (left from finding 13, 2026-12-16).**
+  Tab or the arrow keys moving focus from box to box and path to path, with the focused one announced, so the diagram can be explored and selected without a pointer.
+- [x] **14. The toast covers toolbar buttons on desktop [small]. Built 2026-12-16 on `claude/quick-wins`: the toast is at the bottom center at every size and lets presses through.**
   "Loaded syn_sem.dgm" sits over Select block at 1400 wide and Distribute Vertical at 1000 wide for 3 s, and `pointer-events: none` is set only in the narrow-screen block, so it probably takes their clicks (inferred from the CSS; a click within 3 s of a load would confirm).
   Suggested: bottom center of the canvas and `pointer-events: none` at every size.
-- [ ] **15. Phone held sideways: the menu is one long column [small].**
+- [x] **15. Phone held sideways: the menu is one long column [small]. Built 2026-12-16 on `claude/quick-wins`: three columns at 863 by 360 (512 px of menu content, was 755).**
   At 863 by 360 the menu lays out one group per row, so 755 px of content scrolls in a 269 px window with two thirds of each row empty.
   Suggested: two or three columns when the menu is wider than about 600 px (`grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))`).
-- [ ] **16. Phone: the notice and the credit take space from the canvas [small; the credit needs Amelia's yes].**
+- [ ] **16. Phone: the notice and the credit take space from the canvas [small; the credit needs Amelia's yes]. Notice part built 2026-12-16 on `claude/quick-wins` (`ui/noticePlacement.ts`: a plain notice goes to the toast on a narrow screen). Still open, for Amelia: move the credit into the bottom of the phone menu?**
   Upright the p-value notice is 84 px and the credit 42 px of 839; sideways 46 and 30 px of 360, leaving the canvas 223 px.
   On load the toast and the notice also say two things about one action.
   Suggested: on narrow screens show a success notice as a toast and keep only warnings in the bar; move the credit to the bottom of the menu (its placement is Amelia's under the profile's Attribution section).
-- [ ] **17. Input borders are low contrast [small].**
+- [x] **17. Input borders are low contrast [small]. Built 2026-12-16 on `claude/quick-wins`: `--control-border` as suggested.**
   `--border` is 1.48:1 on white and 1.42:1 in dark, below WCAG 1.4.11's 3:1 for the boundary of a control; text contrast is fine (lowest 4.55:1).
   Suggested: a `--control-border` token for inputs and selects, `#64748b` light (4.76:1) and `#94a3b8` dark (5.72:1), keeping `--border` for dividers.
-- [ ] **18. Help lives only in hover titles [small].**
+- [x] **18. Help lives only in hover titles [small]. Built 2026-12-16 on `claude/quick-wins`: Help in the View group opens a dialog (`ui/help.ts`).**
   What Rotate and Flip act on, what Select block does and how to zoom are only in `title` attributes, and Align and Distribute have none; titles show neither on touch nor on keyboard focus.
   Suggested: a Help entry in the toolbar and menu listing gestures and shortcuts.
-- [ ] **19. The export dialog does not mark its main action [small].**
+- [x] **19. The export dialog does not mark its main action [small]. Built 2026-12-16 on `claude/quick-wins`: Export (or Print) is the primary button and the hash shows 12 characters (`dialogValue`).**
   Cancel and Export look the same (focus does start on Export), and the 64-character SHA-256 is the dialog's most prominent line.
   Suggested: Export as a primary (accent) button, and the hash shortened to 12 characters with the full value on hover or copy.
 
