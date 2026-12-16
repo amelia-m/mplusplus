@@ -14,6 +14,7 @@ import { redoHistory, undoHistory } from '../state/history.js';
 import { nextTheme, parseTheme, themeLabel, THEME_KEY, type ThemeChoice } from './theme.js';
 import { mountRecentMenu, type RecentMenuHooks } from './recentMenu.js';
 import { mountDropdown } from './dropdown.js';
+import { openHelpDialog } from './help.js';
 import { useStore } from '../state/store.js';
 import { toolbarAvailability, type ToolbarAction } from './toolbarState.js';
 
@@ -168,6 +169,7 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
         ),
       ),
       themeButton(make),
+      titled(make('Help', 'btn', openHelpDialog), 'Gestures, keys, and what each tool acts on'),
     ),
   );
 
