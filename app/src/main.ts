@@ -24,7 +24,18 @@ import { cancelNodeDrag, wireNodeDrag } from './render/drag.js';
 import { curveLabelHalfWidth, overlayGeometry, overlayPoints, type OverlayGeometry } from './render/residual.js';
 import { DEFAULT_EDGE_STYLE, displayNamePairs } from './render/styles.js';
 import { wireSelection } from './render/selection.js';
-import { elementSize, ViewController, wireZoom } from './render/zoom.js';
+import {
+  elementSize,
+  ViewController,
+  wireZoom,
+  zoomAtCenter,
+  zoomControlsState,
+  zoomToScale,
+  ZOOM_STEP,
+  type Size,
+  type View,
+} from './render/zoom.js';
+import { mountZoomControls } from './ui/zoomControls.js';
 import { mountMenu } from './ui/menu.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { mountGlobalPanel } from './ui/globalPanel.js';
@@ -34,7 +45,7 @@ import { countMatchedPValues, countNamedEdges, countPValueEdges, mplusTitle, out
 import { interceptsWindowDrag, isFileDrag } from './ui/fileDrag.js';
 import { describeTarget } from './ui/textEntry.js';
 import { DEMOS, type Demo } from './ui/demos.js';
-import { contentViewBox, formatViewBox, placeCaption, widenToFit } from './ui/viewBox.js';
+import { contentViewBox, formatViewBox, placeCaption, widenToFit, type ViewBox } from './ui/viewBox.js';
 import { modelCaptions, OUT_ORIGIN_NOTE } from './model/caption.js';
 import { readOutModel } from './parser/outModel.js';
 import { openExportDialog } from './ui/exportDialog.js';
@@ -177,6 +188,13 @@ const { edgesG, nodesG, captionG, marqueeG, defsG } = setupSvg(svg);
  * diagram is fitted.
  */
 const view = new ViewController();
+/** Zoom buttons in the canvas's corner (ui/zoomControls.ts), shown once a diagram is open. */
+const zoomControls = mountZoomControls(document.querySelector<HTMLDivElement>('.canvas-wrap')!, {
+  zoomIn: () => zoomBy((v, size) => zoomAtCenter(v, size, ZOOM_STEP)),
+  zoomOut: () => zoomBy((v, size) => zoomAtCenter(v, size, 1 / ZOOM_STEP)),
+  actualSize: () => zoomBy((v, size) => zoomToScale(v, size, 1)),
+  fit: () => fitToCanvas(),
+});
 /**
  * The residual and curve geometry last drawn by `redraw`, so the content box
  * is worked out from what is on the canvas, the same way on every call.
@@ -206,13 +224,11 @@ function relayout(): void {
 }
 
 mountToolbar(toolbarHost, {
+  onOpenFile: () => picker.click(),
+  demos: DEMOS.map((demo) => ({ label: demo.label, open: () => void openDemo(demo) })),
   onRedraw: redraw,
   onRelayout: relayout,
-  onFit: () => {
-    view.requestFit();
-    updateView();
-    menu.canvasChanged();
-  },
+  onFit: fitToCanvas,
   onMessage: (text) => toast(text),
   onExport: (kind) => {
     const s = useStore.getState();
@@ -250,7 +266,7 @@ mountInspector(inspectorHost, redraw);
 
 const selection = wireSelection(svg, marqueeG, redraw);
 wireZoom(svg, view, {
-  apply: (vb) => svg.setAttribute('viewBox', formatViewBox(vb)),
+  apply: showView,
   // Two fingers pan and zoom: a selection box or node drag stops. Positions
   // a drag already wrote stay, and are drawn, so nothing needs redrawing.
   stopOneFingerGestures: () => {
@@ -318,6 +334,9 @@ let demoLoading = false;
 async function openDemo(demo: Demo): Promise<void> {
   if (demoLoading) return;
   demoLoading = true;
+  // On a narrow screen, the open menu (where the toolbar's Demos list is)
+  // would hide the demo.
+  menu.canvasChanged();
   try {
     // One queued job for the whole demo, so nothing else (a dropped file, an
     // Open recent entry) can land between its `.dgm` and its `.out`.
@@ -755,7 +774,29 @@ function updateView(overlay?: OverlayGeometry): void {
   const placed = placeCaption(content, captions.length);
   const textWidth = renderCaption(captionG, captions, placed);
   const whole = widenToFit(placed.viewBox, placed.at.x, textWidth);
-  svg.setAttribute('viewBox', formatViewBox(view.update(s.layout, whole, canvasSize)));
+  showView(view.update(s.layout, whole, canvasSize));
+}
+
+/**
+ * Show `vb` on the canvas and bring the zoom controls up to date: every
+ * change of the view (a fit, the wheel, a pinch, a zoom button) comes here.
+ */
+function showView(vb: ViewBox): void {
+  svg.setAttribute('viewBox', formatViewBox(vb));
+  zoomControls.update(zoomControlsState(view.current, useStore.getState().graph !== null));
+}
+
+/** Fit the whole diagram in the canvas (the toolbar's and the zoom controls' Fit). */
+function fitToCanvas(): void {
+  view.requestFit();
+  updateView();
+  menu.canvasChanged();
+}
+
+/** Change the view with a zoom button. */
+function zoomBy(fn: (v: View, size: Size) => View): void {
+  const vb = view.change(fn);
+  if (vb) showView(vb);
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
- * Header toolbar: open a recent autosaved diagram (`ui/recentMenu.ts`,
- * when the `recent` hooks are given), align and distribute the selected nodes, rotate or flip
+ * Header toolbar: open a file, a demo or a recent autosaved diagram
+ * (`ui/recentMenu.ts`, when the `recent` hooks are given), align and distribute the selected nodes, rotate or flip
  * the selection or the whole diagram and grow a selection of factors to
  * their measurement blocks (`render/arrange.ts`), undo and redo (through
  * `state/history.ts`), re-run the layout, fit the view, export (`render/export.ts`, when
@@ -13,6 +13,7 @@ import type { ExportKind } from '../render/export.js';
 import { redoHistory, undoHistory } from '../state/history.js';
 import { nextTheme, parseTheme, themeLabel, THEME_KEY, type ThemeChoice } from './theme.js';
 import { mountRecentMenu, type RecentMenuHooks } from './recentMenu.js';
+import { mountDropdown } from './dropdown.js';
 
 const SELECT_BLOCK_MESSAGES = {
   'no-selection': 'Select a factor first: Select block adds what it measures.',
@@ -20,7 +21,17 @@ const SELECT_BLOCK_MESSAGES = {
   complete: 'The selected factors’ blocks are already selected.',
 } as const;
 
+/** A demo the toolbar's Demos list offers (`ui/demos.ts`). */
+export interface ToolbarDemo {
+  label: string;
+  open(): void;
+}
+
 export interface ToolbarHooks {
+  /** Show the file picker (the drop zone's, hidden once a file is open). */
+  onOpenFile(): void;
+  /** The demos for the Demos list; without any, it is not shown. */
+  demos?: ToolbarDemo[];
   onRedraw(): void;
   onRelayout(): void;
   /** Fit the whole diagram in the canvas (the View group's Fit button). */
@@ -79,7 +90,14 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
     return wrap;
   };
 
-  if (hooks.recent) host.append(group('Recent', mountRecentMenu(hooks.recent)));
+  // Open another file once the drop zone is gone, and on a phone, which
+  // cannot drop files at all.
+  const file: HTMLElement[] = [
+    titled(make('Open file…', 'btn', () => hooks.onOpenFile()), 'Open an Mplus .dgm or .out file'),
+  ];
+  if (hooks.demos && hooks.demos.length > 0) file.push(demosMenu(hooks.demos));
+  if (hooks.recent) file.push(mountRecentMenu(hooks.recent));
+  host.append(group('File', ...file));
   host.append(
     group(
       'Align',
@@ -139,6 +157,31 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
       themeButton(make),
     ),
   );
+}
+
+/** The Demos drop-down: one button per demo, which closes the list and opens it. */
+function demosMenu(demos: ToolbarDemo[]): HTMLElement {
+  const { wrap, panel, close } = mountDropdown({
+    label: 'Demos',
+    title: 'Example diagrams: invented models fitted by Mplus to simulated data',
+    className: 'demos-menu',
+  });
+  const list = document.createElement('ul');
+  for (const demo of demos) {
+    const li = document.createElement('li');
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn';
+    open.textContent = demo.label;
+    open.addEventListener('click', () => {
+      close();
+      demo.open();
+    });
+    li.append(open);
+    list.append(li);
+  }
+  panel.append(list);
+  return wrap;
 }
 
 /** Reads and remembers the choice; storage can be missing or refuse (private windows). */

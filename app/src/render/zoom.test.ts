@@ -13,6 +13,10 @@ import {
   viewToViewBox,
   wheelAction,
   zoomAt,
+  zoomAtCenter,
+  zoomControlsState,
+  zoomToScale,
+  ZOOM_STEP,
   type View,
 } from './zoom.js';
 
@@ -46,6 +50,58 @@ describe('zoomAt', () => {
   it('stops at the zoom limits', () => {
     expect(zoomAt({ x: 0, y: 0, scale: 6 }, 4, { x: 0, y: 0 }).scale).toBe(MAX_SCALE);
     expect(zoomAt({ x: 0, y: 0, scale: 0.2 }, 0.1, { x: 0, y: 0 }).scale).toBe(MIN_SCALE);
+  });
+});
+
+describe('zoom buttons', () => {
+  const view: View = { x: 100, y: 50, scale: 0.5 };
+  const center = { x: size.width / 2, y: size.height / 2 };
+
+  it('zoom in and out by one step around the canvas center, which stays on the same diagram point', () => {
+    const before = screenToDiagram(view, center);
+    const zin = zoomAtCenter(view, size, ZOOM_STEP);
+    expect(zin.scale).toBeCloseTo(0.5 * ZOOM_STEP);
+    expect(screenToDiagram(zin, center).x).toBeCloseTo(before.x);
+    expect(screenToDiagram(zin, center).y).toBeCloseTo(before.y);
+    const back = zoomAtCenter(zin, size, 1 / ZOOM_STEP);
+    expect(back.scale).toBeCloseTo(view.scale);
+    expect(back.x).toBeCloseTo(view.x);
+  });
+
+  it('100% is one diagram unit per screen pixel, around the center', () => {
+    const before = screenToDiagram(view, center);
+    const actual = zoomToScale(view, size, 1);
+    expect(actual.scale).toBe(1);
+    expect(screenToDiagram(actual, center).x).toBeCloseTo(before.x);
+    expect(viewToViewBox(actual, size).width).toBe(size.width);
+  });
+
+  it('stop at the zoom limits', () => {
+    expect(zoomAtCenter({ x: 0, y: 0, scale: MAX_SCALE }, size, ZOOM_STEP).scale).toBe(MAX_SCALE);
+    expect(zoomAtCenter({ x: 0, y: 0, scale: MIN_SCALE }, size, 1 / ZOOM_STEP).scale).toBe(MIN_SCALE);
+  });
+});
+
+describe('zoomControlsState', () => {
+  it('is hidden until a diagram is open', () => {
+    expect(zoomControlsState(null, true).shown).toBe(false);
+    expect(zoomControlsState({ x: 0, y: 0, scale: 1 }, false).shown).toBe(false);
+  });
+
+  it('shows the zoom as a rounded percentage', () => {
+    expect(zoomControlsState({ x: 0, y: 0, scale: 0.4237 }, true)).toEqual({
+      shown: true,
+      percent: '42%',
+      canZoomOut: true,
+      canZoomIn: true,
+    });
+  });
+
+  it('disables the button that would do nothing at a limit, including a fit below the minimum', () => {
+    expect(zoomControlsState({ x: 0, y: 0, scale: MAX_SCALE }, true).canZoomIn).toBe(false);
+    expect(zoomControlsState({ x: 0, y: 0, scale: MIN_SCALE }, true).canZoomOut).toBe(false);
+    expect(zoomControlsState({ x: 0, y: 0, scale: MIN_SCALE / 2 }, true).canZoomOut).toBe(false);
+    expect(zoomControlsState({ x: 0, y: 0, scale: MIN_SCALE * ZOOM_STEP }, true).canZoomOut).toBe(true);
   });
 });
 
