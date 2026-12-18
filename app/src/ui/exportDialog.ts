@@ -11,6 +11,7 @@ import {
   type ExportChoices,
   type ExportKind,
   type ExportSource,
+  type ProvenanceEntry,
 } from '../render/export.js';
 
 const KIND_TITLES: Record<ExportKind, string> = {
@@ -40,6 +41,19 @@ export function pdfProvenanceWarning(kind: ExportKind, choices: Pick<ExportChoic
  * Open the dialog for `kind`. `source` is null when no diagram is loaded:
  * then `onMessage` says so and nothing opens.
  */
+/** How many characters of the source's SHA-256 the dialog shows; the file keeps all of it. */
+export const DIALOG_HASH_CHARS = 12;
+
+/**
+ * An entry's value as the dialog shows it: the 64-character hash shortened,
+ * so it is not the dialog's most prominent line; the export keeps it whole,
+ * and the dialog gives the whole value on hover.
+ */
+export function dialogValue(entry: ProvenanceEntry): string {
+  if (entry.key !== 'source-sha256' || entry.value.length <= DIALOG_HASH_CHARS) return entry.value;
+  return `${entry.value.slice(0, DIALOG_HASH_CHARS)}…`;
+}
+
 export function openExportDialog(kind: ExportKind, source: ExportSource | null, onMessage: (text: string, error?: boolean) => void): void {
   if (!source) {
     onMessage('Load a diagram first, then export it.');
@@ -77,7 +91,8 @@ export function openExportDialog(kind: ExportKind, source: ExportSource | null, 
         const dt = document.createElement('dt');
         dt.textContent = e.label;
         const dd = document.createElement('dd');
-        dd.textContent = e.value;
+        dd.textContent = dialogValue(e);
+        if (dd.textContent !== e.value) dd.title = e.value;
         return [dt, dd];
       }),
     );
@@ -102,7 +117,7 @@ export function openExportDialog(kind: ExportKind, source: ExportSource | null, 
   cancel.addEventListener('click', () => dialog.close());
   const go = document.createElement('button');
   go.type = 'button';
-  go.className = 'btn';
+  go.className = 'btn btn-primary';
   go.textContent = kind === 'pdf' ? 'Print' : 'Export';
   go.addEventListener('click', () => {
     dialog.close();

@@ -41,6 +41,8 @@ import { mountToolbar } from './ui/toolbar.js';
 import { mountGlobalPanel } from './ui/globalPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { classifyHistoryKey } from './ui/historyKeys.js';
+import { classifyDiagramKey, diagramDescription, nudgePositions } from './ui/diagramKeys.js';
+import { noticePlace, type NoticeKind } from './ui/noticePlacement.js';
 import { countMatchedPValues, countNamedEdges, countPValueEdges, mplusTitle, outAttachNote } from './ui/pValueMatch.js';
 import { interceptsWindowDrag, isFileDrag } from './ui/fileDrag.js';
 import { describeTarget } from './ui/textEntry.js';
@@ -136,17 +138,8 @@ app.innerHTML = `
     </div>
   </header>
   <div id="menu-backdrop" class="menu-backdrop" hidden></div>
-  <div id="dropzone" class="dropzone">
-    <p>Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose.</p>
-    <input type="file" id="filepicker" accept=".dgm,.out" />
-    <details id="demos" class="demos">
-      <summary>Or click here to select a demo example</summary>
-      <p class="demos-note">Invented models fitted by Mplus to simulated data. Open one, or download its files to try a drop. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
-      <ul id="demo-list"></ul>
-    </details>
-  </div>
-  <div id="toast"></div>
-  <div id="notice" class="notice" hidden>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="notice" class="notice" role="status" hidden>
     <span id="notice-text"></span>
     <button type="button" id="notice-open" class="btn" hidden>Open</button>
     <button type="button" id="notice-discard" class="btn">Discard</button>
@@ -154,7 +147,19 @@ app.innerHTML = `
   </div>
   <main class="main-area">
     <div class="canvas-wrap">
-      <svg id="canvas" width="1200" height="800"></svg>
+      <svg id="canvas" width="1200" height="800" role="img" aria-label="Diagram canvas: no diagram open"></svg>
+      <div id="dropzone" class="dropzone">
+        <p id="dropzone-text">
+          <span class="when-pointer">Drop a <code>.dgm</code> or <code>.out</code> file here, or click to choose one.</span>
+          <span class="when-touch">Tap here to choose a <code>.dgm</code> or <code>.out</code> file.</span>
+        </p>
+        <input type="file" id="filepicker" accept=".dgm,.out" aria-labelledby="dropzone-text" />
+        <section id="demos" class="demos" aria-labelledby="demos-heading">
+          <h2 id="demos-heading">Or try a demo</h2>
+          <ul id="demo-list"></ul>
+          <p class="demos-note">Invented models fitted by Mplus to simulated data. Open one, or download its files to try a drop. The models and data are public domain (CC0); the header and copyright notice Mplus writes into each <code>.out</code> are Muthén &amp; Muthén's.</p>
+        </section>
+      </div>
     </div>
     <aside id="inspector"></aside>
   </main>
@@ -396,6 +401,26 @@ window.addEventListener('keydown', (e) => {
   if (action === 'undo' ? undoHistory() : redoHistory()) redraw();
 });
 
+// Keys on the diagram (ui/diagramKeys.ts): Escape, the arrows, Ctrl/Cmd+A.
+// On the window, so it runs after the menu and the drop-downs, which mark an
+// Escape they used as handled.
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  const s = useStore.getState();
+  if (!s.graph) return;
+  const action = classifyDiagramKey(e, describeTarget(e.target), { nodes: s.selection.size, edges: s.edgeSelection.size });
+  if (action.kind === 'none') return;
+  e.preventDefault();
+  if (action.kind === 'clear-selection') s.clearAllSelection();
+  else if (action.kind === 'select-all') s.setSelection(s.graph.nodes.map((n) => n.id));
+  else {
+    // A nudge in the middle of a drag would fight it; each press is one undo entry.
+    if (isGestureActive()) return;
+    s.setNodePositions(nudgePositions(s.positions, s.selection, action.dx, action.dy));
+  }
+  redraw();
+});
+
 // Autosave: every store change schedules a save of the open diagram, so a
 // burst of changes (a drag) writes once.
 const AUTOSAVE_DELAY_MS = 400;
@@ -498,7 +523,14 @@ if (autosave) void startAutosave(autosave);
  * for an offered one; `warning` styles it as a warning (a `.out` that may be
  * from another model).
  */
-function showNotice(text: string, kind: 'restored' | 'offer' | 'opened', warning = false): void {
+function showNotice(text: string, kind: NoticeKind, warning = false): void {
+  if (noticePlace(kind, warning, menu.isNarrow()) === 'toast') {
+    // It replaces whatever the bar said (an offer now opened, say).
+    notice.hidden = true;
+    // Longer than a plain toast: it says more.
+    toast(text, false, NOTICE_TOAST_MS);
+    return;
+  }
   notice.classList.toggle('warning', warning);
   document.querySelector('#notice-text')!.textContent = text;
   document.querySelector<HTMLButtonElement>('#notice-discard')!.hidden = kind !== 'restored';
@@ -677,14 +709,19 @@ async function openDiagram(
 }
 
 let toastTimer: number | undefined;
-function toast(msg: string, error = false): void {
+/** How long a notice shown as the toast (on a narrow screen, ui/noticePlacement.ts) stays. */
+const NOTICE_TOAST_MS = 6000;
+function toast(msg: string, error = false, ms = 3000): void {
   toastHost.textContent = msg;
   toastHost.className = error ? 'toast error' : 'toast';
+  // An error interrupts a screen reader; anything else waits its turn.
+  toastHost.setAttribute('role', error ? 'alert' : 'status');
+  toastHost.setAttribute('aria-live', error ? 'assertive' : 'polite');
   toastHost.style.display = 'block';
   if (toastTimer) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toastHost.style.display = 'none';
-  }, 3000);
+  }, ms);
 }
 
 async function runLayout(graph: ModelGraph): Promise<void> {
@@ -732,6 +769,7 @@ function clearHistory(): void {
 function redraw(): void {
   const s = useStore.getState();
   if (!s.graph || !s.layout) return;
+  svg.setAttribute('aria-label', diagramDescription(current?.fileName ?? null, s.graph.nodes.length, s.graph.edges.length));
   const merged = mergeLayout(s.layout, s);
   const state: RenderState = {
     graph: s.graph,

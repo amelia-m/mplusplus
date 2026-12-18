@@ -14,6 +14,9 @@ import { redoHistory, undoHistory } from '../state/history.js';
 import { nextTheme, parseTheme, themeLabel, THEME_KEY, type ThemeChoice } from './theme.js';
 import { mountRecentMenu, type RecentMenuHooks } from './recentMenu.js';
 import { mountDropdown } from './dropdown.js';
+import { openHelpDialog } from './help.js';
+import { useStore } from '../state/store.js';
+import { toolbarAvailability, type ToolbarAction } from './toolbarState.js';
 
 const SELECT_BLOCK_MESSAGES = {
   'no-selection': 'Select a factor first: Select block adds what it measures.',
@@ -63,6 +66,14 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
     return btn;
   };
 
+  // Buttons that need a diagram, a selection or history, by what they do.
+  const byAction = new Map<ToolbarAction, HTMLButtonElement[]>();
+  const act = (action: ToolbarAction, btn: HTMLButtonElement): HTMLButtonElement => {
+    byAction.set(action, [...(byAction.get(action) ?? []), btn]);
+    btn.dataset.title = btn.title;
+    return btn;
+  };
+
   const align = (mode: AlignMode) => () => {
     alignSelected(mode);
     hooks.onRedraw();
@@ -101,62 +112,96 @@ export function mountToolbar(host: HTMLElement, hooks: ToolbarHooks): void {
   host.append(
     group(
       'Align',
-      make('Left', 'btn', align('left')),
-      make('Right', 'btn', align('right')),
-      make('Top', 'btn', align('top')),
-      make('Bottom', 'btn', align('bottom')),
-      make('CenterX', 'btn', align('centerX')),
-      make('CenterY', 'btn', align('centerY')),
+      act('align', make('Left', 'btn', align('left'))),
+      act('align', make('Right', 'btn', align('right'))),
+      act('align', make('Top', 'btn', align('top'))),
+      act('align', make('Bottom', 'btn', align('bottom'))),
+      act('align', make('CenterX', 'btn', align('centerX'))),
+      act('align', make('CenterY', 'btn', align('centerY'))),
     ),
     group(
       'Distribute',
-      make('Horizontal', 'btn', distribute('horizontal')),
-      make('Vertical', 'btn', distribute('vertical')),
+      act('distribute', make('Horizontal', 'btn', distribute('horizontal'))),
+      act('distribute', make('Vertical', 'btn', distribute('vertical'))),
     ),
     group(
       'Arrange',
-      titled(make('Rotate ↺', 'btn', arrange('rotate-ccw')), 'Rotate 90° counter-clockwise (the selected boxes, else the ends of the selected edges, else the whole diagram)'),
-      titled(make('Rotate ↻', 'btn', arrange('rotate-cw')), 'Rotate 90° clockwise (the selected boxes, else the ends of the selected edges, else the whole diagram)'),
-      titled(make('Flip ↔', 'btn', arrange('flip-h')), 'Flip left to right (the selected boxes, else the ends of the selected edges, else the whole diagram)'),
-      titled(make('Flip ↕', 'btn', arrange('flip-v')), 'Flip top to bottom (the selected boxes, else the ends of the selected edges, else the whole diagram)'),
-      titled(make('Select block', 'btn', () => {
+      act('arrange', titled(make('Rotate ↺', 'btn', arrange('rotate-ccw')), 'Rotate 90° counter-clockwise (the selected boxes, else the ends of the selected edges, else the whole diagram)')),
+      act('arrange', titled(make('Rotate ↻', 'btn', arrange('rotate-cw')), 'Rotate 90° clockwise (the selected boxes, else the ends of the selected edges, else the whole diagram)')),
+      act('arrange', titled(make('Flip ↔', 'btn', arrange('flip-h')), 'Flip left to right (the selected boxes, else the ends of the selected edges, else the whole diagram)')),
+      act('arrange', titled(make('Flip ↕', 'btn', arrange('flip-v')), 'Flip top to bottom (the selected boxes, else the ends of the selected edges, else the whole diagram)')),
+      act('selectBlock', titled(make('Select block', 'btn', () => {
         const result = selectBlocks();
         if (result === 'added') hooks.onRedraw();
         else hooks.onMessage(SELECT_BLOCK_MESSAGES[result]);
-      }), 'Add everything the selected factors measure (indicators, and first-order factors of a second-order one) to the selection'),
+      }), 'Add everything the selected factors measure (indicators, and first-order factors of a second-order one) to the selection')),
     ),
     group(
       'History',
-      make('Undo', 'btn', () => {
+      act('undo', make('Undo', 'btn', () => {
         if (undoHistory()) hooks.onRedraw();
-      }),
-      make('Redo', 'btn', () => {
+      })),
+      act('redo', make('Redo', 'btn', () => {
         if (redoHistory()) hooks.onRedraw();
-      }),
+      })),
     ),
-    group('Layout', make('Re-run layout', 'btn', () => hooks.onRelayout())),
+    group('Layout', act('relayout', make('Re-run layout', 'btn', () => hooks.onRelayout()))),
   );
   const onExport = hooks.onExport;
   if (onExport) {
     host.append(
       group(
         'Export',
-        titled(make('SVG', 'btn', () => onExport('svg')), 'Download the diagram as SVG, with where it came from'),
-        titled(make('PNG', 'btn', () => onExport('png')), 'Download the diagram as PNG at 2x, with where it came from'),
-        titled(make('PDF', 'btn', () => onExport('pdf')), 'Print the diagram alone; choose Save as PDF in the print dialog'),
+        act('export', titled(make('SVG', 'btn', () => onExport('svg')), 'Download the diagram as SVG, with where it came from')),
+        act('export', titled(make('PNG', 'btn', () => onExport('png')), 'Download the diagram as PNG at 2x, with where it came from')),
+        act('export', titled(make('PDF', 'btn', () => onExport('pdf')), 'Print the diagram alone; choose Save as PDF in the print dialog')),
       ),
     );
   }
   host.append(
     group(
       'View',
-      titled(
-        make('Fit', 'btn', () => hooks.onFit()),
-        'Show the whole diagram. Scroll to pan, Ctrl+scroll or pinch to zoom, middle-drag or two fingers to pan.',
+      act(
+        'fit',
+        titled(
+          make('Fit', 'btn', () => hooks.onFit()),
+          'Show the whole diagram. Scroll to pan, Ctrl+scroll or pinch to zoom, middle-drag or two fingers to pan.',
+        ),
       ),
       themeButton(make),
+      titled(make('Help', 'btn', openHelpDialog), 'Gestures, keys, and what each tool acts on'),
     ),
   );
+
+  // Keep every button's state in step with the diagram, the selection and
+  // the undo history.
+  const temporal = (useStore as unknown as { temporal: TemporalStore }).temporal;
+  const update = (): void => {
+    const s = useStore.getState();
+    const h = temporal.getState();
+    const available = toolbarAvailability({
+      hasDiagram: s.graph !== null,
+      selectedNodes: s.selection.size,
+      canUndo: h.pastStates.length > 0,
+      canRedo: h.futureStates.length > 0,
+    });
+    for (const [action, buttons] of byAction) {
+      const reason = available[action];
+      for (const b of buttons) {
+        b.disabled = reason !== null;
+        b.title = reason ?? b.dataset.title ?? '';
+      }
+    }
+  };
+  useStore.subscribe(update);
+  temporal.subscribe(update);
+  update();
+}
+
+/** The undo history store zundo attaches beside the main store (same cast shape as `state/history.ts`). */
+interface TemporalStore {
+  getState(): { pastStates: unknown[]; futureStates: unknown[] };
+  subscribe(listener: () => void): () => void;
 }
 
 /** The Demos drop-down: one button per demo, which closes the list and opens it. */

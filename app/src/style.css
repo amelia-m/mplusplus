@@ -4,6 +4,9 @@
   --fg: #0f172a;
   --panel: #ffffff;
   --border: #cbd5e1;
+  /* The border that identifies an input or select: 3:1 or more against the
+     control's background (WCAG 1.4.11), where --border is only a divider. */
+  --control-border: #64748b;
   --accent: #2563eb;
   --muted: #64748b;
   --control: #ffffff;
@@ -26,8 +29,10 @@
   /* The diagram's sheet: white in both themes, since the diagram's colors
      are the user's styles and what an export shows. */
   --canvas: #ffffff;
-  /* Selection on the canvas: one value in both themes, like the sheet. */
-  --canvas-accent: #2563eb;
+  /* Selection on the canvas, one value in both themes like the sheet: a
+     selected node's outline and a selected edge's halo. Fuchsia, unlike the
+     default blue, black and red strokes; 4.7:1 on the white sheet. */
+  --canvas-select: #c026d3;
 }
 
 /* Dark: by the system setting unless the theme button chose Light, or by
@@ -39,6 +44,7 @@
     --fg: #e2e8f0;
     --panel: #111827;
     --border: #334155;
+    --control-border: #94a3b8;
     --accent: #60a5fa;
     --muted: #94a3b8;
     --control: #1f2937;
@@ -65,6 +71,7 @@
   --fg: #e2e8f0;
   --panel: #111827;
   --border: #334155;
+  --control-border: #94a3b8;
   --accent: #60a5fa;
   --muted: #94a3b8;
   --control: #1f2937;
@@ -207,7 +214,7 @@ html, body {
 .global-control input[type=number] {
   font-size: 12px;
   padding: 2px 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 3px;
   background: var(--control);
   color: var(--fg);
@@ -224,9 +231,17 @@ html, body {
   color: var(--muted);
 }
 
+/* The start screen: a card in the middle of the empty canvas, gone once a
+   file is open (the toolbar's File group takes over). */
 .dropzone {
-  margin: 8px 16px;
-  padding: 12px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 16px;
   border: 2px dashed var(--border);
   border-radius: 8px;
   background: var(--panel);
@@ -254,19 +269,27 @@ html, body {
 }
 
 .demos {
-  margin-top: 6px;
+  margin-top: 12px;
   font-size: 13px;
   cursor: default;
 }
 
-.demos summary {
-  color: var(--accent);
-  cursor: pointer;
+.demos h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .demos .demos-note {
-  margin: 6px 0;
-  font-size: 12px;
+  margin: 10px 0 0;
+  font-size: 11px;
+}
+
+/* What the drop zone says depends on whether files can be dropped here. */
+.when-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .when-pointer { display: none; }
+  .when-touch { display: inline; }
 }
 
 .demos ul {
@@ -281,10 +304,16 @@ html, body {
 
 .demos a { color: var(--accent); font-size: 12px; }
 
+/* At the bottom center, clear of the toolbar, and letting presses through
+   to whatever it covers while it shows. */
 .toast {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  text-align: center;
+  pointer-events: none;
   background: var(--toast);
   color: var(--toast-fg);
   padding: 8px 12px;
@@ -358,6 +387,14 @@ html, body {
   min-width: 48px;
   font-variant-numeric: tabular-nums;
 }
+/* The main action of a dialog (Export, Print). */
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--panel);
+}
+.btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
+
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
@@ -437,7 +474,7 @@ html, body {
 .inspector-row input[type=text] {
   font-size: 12px;
   padding: 2px 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 3px;
   background: var(--control);
   color: var(--fg);
@@ -448,7 +485,7 @@ html, body {
   width: 32px;
   height: 22px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 3px;
   background: var(--control);
   cursor: pointer;
@@ -477,15 +514,24 @@ html, body {
 
 g.node { cursor: grab; touch-action: none; }
 g.node:active { cursor: grabbing; }
+/* Selection: a color no default stroke uses, at a constant width on screen
+   (non-scaling-stroke), so it shows at any zoom. A selected node's outline
+   takes it; a selected edge gets a halo along its hit path, under the edge
+   so the edge's own style stays visible. Exports remove both
+   (render/export.ts). */
 g.node.selected ellipse,
 g.node.selected rect,
 g.node.selected polygon {
-  stroke: var(--canvas-accent) !important;
-  stroke-width: 3 !important;
+  stroke: var(--canvas-select) !important;
+  stroke-width: 3px !important;
+  vector-effect: non-scaling-stroke;
 }
 g.edge { cursor: pointer; }
-g.edge.selected path.edge-path {
-  filter: drop-shadow(0 0 2px var(--canvas-accent));
+g.edge.selected path.edge-hit {
+  stroke: var(--canvas-select);
+  stroke-opacity: 0.45;
+  stroke-width: 8px;
+  vector-effect: non-scaling-stroke;
 }
 
 /* Export (render/export.ts, ui/exportDialog.ts): the dialog, and the print
@@ -500,6 +546,28 @@ g.edge.selected path.edge-path {
 }
 
 .export-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+
+/* Help (ui/help.ts): the export dialog's look, with room for its lists. */
+.help-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13px;
+}
+.help-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+.help-dialog h2 { margin: 0 0 4px; font-size: 15px; }
+.help-dialog h3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.help-dialog ul { margin: 0; padding-left: 18px; }
+.help-dialog li { margin: 2px 0; }
 
 .export-dialog h2 {
   margin: 0 0 8px;
@@ -647,7 +715,6 @@ g.edge.selected path.edge-path {
     gap: 0;
     padding: 0;
   }
-  .dropzone { margin: 8px; }
   .notice { margin: 0 8px; }
   .main-area {
     flex-direction: column;
@@ -662,7 +729,7 @@ g.edge.selected path.edge-path {
     height: 35vh;
     height: 35dvh;
   }
-  .dropzone:not(.hidden) ~ .main-area .inspector { display: none; }
+  .main-area:has(.dropzone:not(.hidden)) .inspector { display: none; }
   /* In the menu, a drop-down's panel takes its place in the scrolling
      menu rather than hanging over it: its wrapper adds no box, so the
      group's buttons stay in one row and an open panel spans the row
@@ -679,16 +746,21 @@ g.edge.selected path.edge-path {
     padding: 0 8px 6px;
     font-size: 10px;
   }
-  /* At the bottom, clear of the Menu button; taps pass through to the
-     inspector underneath. */
-  .toast {
-    top: auto;
-    bottom: 12px;
-    left: 12px;
-    right: 12px;
-    text-align: center;
-    pointer-events: none;
+}
+
+/* The same screens when they are wide (a phone on its side): the open menu
+   lays its groups out in columns rather than one long column. */
+@media (max-width: 800px) and (min-width: 600px), (max-height: 500px) and (min-width: 600px) {
+  .toolbar,
+  .global-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    column-gap: 16px;
   }
+  /* A cell taller than its group: the group's lines start at the top
+     rather than spreading out. */
+  .toolbar-group,
+  .global-group { align-content: flex-start; }
 }
 
 /* A short screen held sideways with room beside the canvas (a phone on
@@ -713,6 +785,25 @@ g.edge.selected path.edge-path {
   .btn {
     min-height: 32px;
     padding: 6px 10px;
+  }
+  /* At least 24 by 24 px (WCAG 2.5.8), more where there is room. */
+  select,
+  input[type=number],
+  input[type=text] {
+    min-height: 36px;
+  }
+  input[type=checkbox] {
+    width: 20px;
+    height: 20px;
+  }
+  .inspector-row input[type=color] {
+    width: 44px;
+    height: 32px;
+  }
+  input[type=range] { min-height: 28px; }
+  .demos a {
+    display: inline-block;
+    padding: 6px 4px;
   }
 }
 
